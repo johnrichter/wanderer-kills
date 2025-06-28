@@ -68,12 +68,12 @@ defmodule WandererKillsWeb.KillStreamController do
     case FilterParser.parse(params) do
       {:ok, filters} ->
         remote_ip = get_remote_ip(conn)
-        Logger.info("Starting SSE stream", filters: filters, remote_ip: remote_ip)
-
         # Determine PubSub topics based on filters
         topics = determine_topics(filters)
 
-        Logger.info("SSE subscribing to topics", topics: topics, filters: filters)
+        Logger.info(
+          "Starting SSE stream - IP: #{remote_ip}, Topics: #{inspect(topics)}, Filters: #{format_filters(filters)}"
+        )
 
         # Track SSE connection start
         connection_id = generate_connection_id()
@@ -81,7 +81,8 @@ defmodule WandererKillsWeb.KillStreamController do
         :telemetry.execute([:wanderer_kills, :sse, :connection, :start], %{count: 1}, %{
           connection_id: connection_id,
           ip: remote_ip,
-          filters: filters
+          filters: filters,
+          topics: topics
         })
 
         # Stream events from PubSub topics using sse_phoenix_pubsub
@@ -166,6 +167,26 @@ defmodule WandererKillsWeb.KillStreamController do
 
   defp generate_connection_id do
     System.unique_integer([:positive]) |> Integer.to_string()
+  end
+
+  defp format_filters(%{
+         system_ids: system_ids,
+         character_ids: character_ids,
+         min_value: min_value
+       }) do
+    parts = []
+
+    parts = if system_ids != [], do: ["systems: #{inspect(system_ids)}" | parts], else: parts
+
+    parts =
+      if character_ids != [], do: ["characters: #{inspect(character_ids)}" | parts], else: parts
+
+    parts = if min_value, do: ["min_value: #{min_value}" | parts], else: parts
+
+    case parts do
+      [] -> "none"
+      _ -> Enum.join(parts, ", ")
+    end
   end
 
   defp get_remote_ip(conn) do
