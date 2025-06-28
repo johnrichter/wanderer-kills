@@ -10,14 +10,16 @@ defmodule WandererKills.Debug.ConnectionAnalyzer do
     IO.puts("\n=== WebSocket Connection Analysis ===\n")
 
     # Get WebSocket stats with error handling
-    stats = 
+    stats =
       case WebSocketStats.get_stats() do
-        {:ok, stats} -> stats
+        {:ok, stats} ->
+          stats
+
         {:error, reason} ->
           IO.puts("WARNING: Failed to get WebSocket stats: #{inspect(reason)}")
           %{connections: %{active: 0, total_connected: 0, total_disconnected: 0}}
       end
-      
+
     IO.puts("WebSocket Stats:")
     IO.puts("  Active connections (counter): #{stats.connections.active}")
     IO.puts("  Total connected: #{stats.connections.total_connected}")
@@ -28,7 +30,7 @@ defmodule WandererKills.Debug.ConnectionAnalyzer do
     )
 
     # Get all subscriptions with error handling
-    subscriptions = 
+    subscriptions =
       try do
         SubscriptionManager.list_subscriptions()
       rescue
@@ -36,7 +38,7 @@ defmodule WandererKills.Debug.ConnectionAnalyzer do
           IO.puts("WARNING: Failed to list subscriptions: #{inspect(e)}")
           []
       end
-      
+
     websocket_subs = Enum.filter(subscriptions, &(&1["socket_pid"] != nil))
 
     IO.puts("\nSubscription Analysis:")

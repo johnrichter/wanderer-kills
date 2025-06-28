@@ -36,7 +36,6 @@ defmodule WandererKillsWeb.Channels.HeartbeatMonitor do
     GenServer.cast(__MODULE__, {:register, socket_pid, user_id, subscription_id})
   end
 
-
   @doc """
   Unregister a connection (called on normal disconnect)
   """
@@ -94,7 +93,6 @@ defmodule WandererKillsWeb.Channels.HeartbeatMonitor do
 
     {:noreply, %{state | connections: new_connections}}
   end
-
 
   @impl true
   def handle_cast({:unregister, socket_pid}, state) do
@@ -213,15 +211,16 @@ defmodule WandererKillsWeb.Channels.HeartbeatMonitor do
     if Process.alive?(pid) do
       # First attempt a gentle shutdown
       Process.exit(pid, :shutdown)
-      
+
       # Give it a moment to clean up
       Process.sleep(100)
-      
+
       # If still alive, force kill
       if Process.alive?(pid) do
         Logger.warning("[HeartbeatMonitor] Process didn't respond to shutdown, forcing exit",
           socket_pid: inspect(pid)
         )
+
         Process.exit(pid, :kill)
       end
     end

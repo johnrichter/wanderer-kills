@@ -199,7 +199,7 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
     # temporary inconsistencies. Other processes may observe partially cleaned data.
     # This is acceptable in emergency situations where memory pressure requires
     # immediate action to prevent system failure.
-    
+
     try do
       Logger.warning("[MemoryMonitor] Emergency cleanup - removing killmails older than 12 hours")
 
@@ -261,25 +261,32 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
   defp batch_remove_from_system_indexes(killmail_ids_to_remove) do
     # Convert to MapSet for O(1) membership checking
     ids_set = MapSet.new(killmail_ids_to_remove)
-    
+
     # Process each system entry only once
     :ets.foldl(
       fn {system_id, killmail_ids}, _acc ->
-        # Check if this system has any of the killmails we're removing
-        new_ids = Enum.reject(killmail_ids, &MapSet.member?(ids_set, &1))
-        
-        if length(new_ids) != length(killmail_ids) do
-          # Only update if we actually removed something
-          if new_ids == [] do
-            :ets.delete(:system_killmails, system_id)
-          else
-            :ets.insert(:system_killmails, {system_id, new_ids})
-          end
-        end
+        process_system_entry(system_id, killmail_ids, ids_set)
       end,
       nil,
       :system_killmails
     )
   end
 
+  defp process_system_entry(system_id, killmail_ids, ids_to_remove) do
+    # Check if this system has any of the killmails we're removing
+    new_ids = Enum.reject(killmail_ids, &MapSet.member?(ids_to_remove, &1))
+
+    if length(new_ids) != length(killmail_ids) do
+      update_system_killmails_table(system_id, new_ids)
+    end
+  end
+
+  defp update_system_killmails_table(system_id, new_ids) do
+    # Only update if we actually removed something
+    if new_ids == [] do
+      :ets.delete(:system_killmails, system_id)
+    else
+      :ets.insert(:system_killmails, {system_id, new_ids})
+    end
+  end
 end

@@ -22,7 +22,7 @@ defmodule WandererKills.Debug.ConnectionCleanup do
       Enum.reduce(websocket_subs, 0, fn sub, acc ->
         socket_pid = sub["socket_pid"]
 
-        is_alive = 
+        is_alive =
           try do
             Process.alive?(socket_pid)
           rescue
@@ -100,23 +100,31 @@ defmodule WandererKills.Debug.ConnectionCleanup do
         if MapSet.member?(alive_sockets, pid) do
           acc
         else
-          Logger.info("[ConnectionCleanup] Shutting down orphaned channel process: #{inspect(pid)}")
-          
+          Logger.info(
+            "[ConnectionCleanup] Shutting down orphaned channel process: #{inspect(pid)}"
+          )
+
           try do
             # First try graceful shutdown
             Process.exit(pid, :shutdown)
             Process.sleep(50)
-            
+
             # If still alive, force kill
             if Process.alive?(pid) do
-              Logger.warning("[ConnectionCleanup] Process didn't respond to shutdown, forcing: #{inspect(pid)}")
+              Logger.warning(
+                "[ConnectionCleanup] Process didn't respond to shutdown, forcing: #{inspect(pid)}"
+              )
+
               Process.exit(pid, :kill)
             end
-            
+
             acc + 1
           rescue
             e ->
-              Logger.error("[ConnectionCleanup] Failed to shutdown process: #{inspect(pid)}", error: inspect(e))
+              Logger.error("[ConnectionCleanup] Failed to shutdown process: #{inspect(pid)}",
+                error: inspect(e)
+              )
+
               acc
           end
         end
