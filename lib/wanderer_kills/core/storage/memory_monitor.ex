@@ -251,10 +251,10 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
   end
 
   defp find_oldest_killmails(target_count) do
-    # Use ETS foldl to efficiently find the oldest N killmails
-    # without loading and sorting the entire table
+    # Use a simple list-based approach with efficient insertion
+    # to find the oldest N killmails
     initial_acc = %{
-      heap: :gb_sets.new(),
+      oldest: [],
       count: 0,
       target: target_count
     }
@@ -263,14 +263,13 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
       :ets.foldl(
         fn {id, data}, acc ->
           timestamp = extract_timestamp(data)
-          add_to_heap(acc, {id, timestamp})
+          add_to_oldest(acc, {id, timestamp})
         end,
         initial_acc,
         :killmails
       )
 
-    # Convert the heap to a list
-    heap_to_list(result.heap)
+    result.oldest
   end
 
   defp extract_timestamp(data) do
@@ -282,33 +281,29 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
     end
   end
 
-  defp add_to_heap(%{heap: heap, count: count, target: target} = acc, {id, timestamp}) do
+  defp add_to_oldest(%{oldest: oldest, count: count, target: target} = acc, {id, timestamp}) do
     if count < target do
-      # If we haven't reached the target count yet, just add the item
-      %{acc | heap: :gb_sets.add({timestamp, id}, heap), count: count + 1}
+      # Haven't reached target yet, just add
+      %{acc | oldest: [{id, timestamp} | oldest], count: count + 1}
     else
-      # If we have reached the target, only add if this item is older than the newest in heap
-      # Get the largest (newest) item in the heap
-      {newest_timestamp, newest_id} = :gb_sets.largest(heap)
+      # Check if this item is older than the newest in our list
+      # Find the newest item in our current list
+      {newest_id, newest_timestamp} =
+        Enum.max_by(oldest, fn {_id, ts} -> ts end, DateTime)
 
       if DateTime.compare(timestamp, newest_timestamp) == :lt do
-        # This item is older than the newest in heap, so replace
-        new_heap =
-          heap
-          |> :gb_sets.delete_any({newest_timestamp, newest_id})
-          |> :gb_sets.add({timestamp, id})
+        # This item is older, so replace the newest
+        new_oldest =
+          oldest
+          |> List.delete({newest_id, newest_timestamp})
+          |> then(&[{id, timestamp} | &1])
 
-        %{acc | heap: new_heap}
+        %{acc | oldest: new_oldest}
       else
-        # This item is newer, so keep the current heap
+        # This item is newer, keep current list
         acc
       end
     end
-  end
-
-  defp heap_to_list(heap) do
-    :gb_sets.to_list(heap)
-    |> Enum.map(fn {timestamp, id} -> {id, timestamp} end)
   end
 
   defp batch_remove_from_system_indexes(killmail_ids_to_remove) do
