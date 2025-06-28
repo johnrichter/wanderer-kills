@@ -15,6 +15,8 @@ defmodule WandererKills.Dashboard do
     WebSocketStats
   }
 
+  alias WandererKills.Utils
+
   @ets_tables Application.compile_env(:wanderer_kills, [:dashboard, :ets_tables], [
                 {:killmails, "🗂️", "Killmails"},
                 {:system_killmails, "🌌", "System Index"},
@@ -58,18 +60,14 @@ defmodule WandererKills.Dashboard do
 
       health = %{
         application: app_health,
-        cache: cache_health,
-        esi: %{
-          status: "healthy",
-          metrics: %{success_rate: 100.0, avg_latency_ms: 50, circuit_breaker_open: false}
-        }
+        cache: cache_health
       }
 
       # Get websocket stats safely
       websocket_stats = get_websocket_stats()
 
       # Get uptime and version safely
-      uptime = format_uptime(Map.get(status, :uptime_seconds, 0))
+      uptime = format_uptime(Utils.safe_get(status, [:uptime_seconds], 0))
 
       version =
         case Application.spec(:wanderer_kills, :vsn) do
@@ -183,24 +181,12 @@ defmodule WandererKills.Dashboard do
 
   defp get_redisq_stats(status) do
     %{
-      total_processed: safe_get(status, [:redisq, :total_processed], 0),
-      processing_rate: safe_get(status, [:redisq, :processing_rate], 0),
-      last_processed: safe_get(status, [:redisq, :last_processed_at]),
-      queue_lag: safe_get(status, [:redisq, :queue_lag_ms], 0),
-      status: if(safe_get(status, [:redisq, :total_processed], 0) > 0, do: "active", else: "idle")
+      total_processed: Utils.safe_get(status, [:redisq, :total_processed], 0),
+      processing_rate: Utils.safe_get(status, [:redisq, :processing_rate], 0),
+      last_processed: Utils.safe_get(status, [:redisq, :last_processed_at]),
+      queue_lag: Utils.safe_get(status, [:redisq, :queue_lag_ms], 0),
+      status:
+        if(Utils.safe_get(status, [:redisq, :total_processed], 0) > 0, do: "active", else: "idle")
     }
   end
-
-  defp safe_get(map, path, default \\ nil)
-  defp safe_get(nil, _path, default), do: default
-  defp safe_get(map, [], _default), do: map
-
-  defp safe_get(map, [key | rest], default) when is_map(map) do
-    case Map.get(map, key) do
-      nil -> default
-      value -> safe_get(value, rest, default)
-    end
-  end
-
-  defp safe_get(_map, _path, default), do: default
 end
