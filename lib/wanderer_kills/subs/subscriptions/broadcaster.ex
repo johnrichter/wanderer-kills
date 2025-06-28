@@ -54,6 +54,9 @@ defmodule WandererKills.Subs.Subscriptions.Broadcaster do
     Logger.debug("Broadcasting to all systems topic: #{all_systems_topic}")
     :ok = Phoenix.PubSub.broadcast(@pubsub_name, all_systems_topic, message)
 
+    # Also broadcast SSE-formatted messages for SSE subscribers
+    broadcast_sse_messages(system_id, kills)
+
     log_broadcast(system_id, kills)
     :ok
   end
@@ -94,6 +97,24 @@ defmodule WandererKills.Subs.Subscriptions.Broadcaster do
   def pubsub_name, do: @pubsub_name
 
   # Private Functions
+
+  defp broadcast_sse_messages(system_id, kills) do
+    alias WandererKills.SSE.Broadcaster, as: SSEBroadcaster
+
+    # Broadcast to system topic
+    system_topic = PubSubTopics.system_topic(system_id)
+
+    Enum.each(kills, fn kill ->
+      SSEBroadcaster.broadcast_killmail(system_topic, kill)
+    end)
+
+    # Broadcast to all systems topic
+    all_systems_topic = PubSubTopics.all_systems_topic()
+
+    Enum.each(kills, fn kill ->
+      SSEBroadcaster.broadcast_killmail(all_systems_topic, kill)
+    end)
+  end
 
   defp log_broadcast(system_id, kills) do
     case kills do

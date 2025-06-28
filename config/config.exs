@@ -91,7 +91,10 @@ config :wanderer_kills,
     enable_event_streaming: true,
     # 15 minutes cleanup interval (reduced from 1 hour)
     gc_interval_ms: 900_000,
-    max_events_per_system: 10_000
+    max_events_per_system: 10_000,
+    # Memory monitor thresholds
+    memory_threshold_mb: 1000,
+    emergency_threshold_mb: 1500
   ],
 
   # Monitoring and telemetry configuration

@@ -12,10 +12,6 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
   alias WandererKills.Core.Storage.CleanupWorker
 
   @check_interval :timer.seconds(30)
-  # Trigger cleanup if ETS uses more than 1GB
-  @memory_threshold_mb 1000
-  # Emergency cleanup if ETS uses more than 1.5GB
-  @emergency_threshold_mb 1500
 
   # ============================================================================
   # Client API
@@ -45,7 +41,15 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
 
   @impl true
   def init(_opts) do
-    Logger.info("[MemoryMonitor] Starting ETS memory monitor")
+    # Get memory thresholds from configuration
+    storage_config = Application.get_env(:wanderer_kills, :storage, [])
+    memory_threshold_mb = Keyword.get(storage_config, :memory_threshold_mb, 1000)
+    emergency_threshold_mb = Keyword.get(storage_config, :emergency_threshold_mb, 1500)
+
+    Logger.info("[MemoryMonitor] Starting ETS memory monitor",
+      memory_threshold_mb: memory_threshold_mb,
+      emergency_threshold_mb: emergency_threshold_mb
+    )
 
     # Schedule first check
     schedule_check()
@@ -54,7 +58,9 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
       last_check: nil,
       last_cleanup: nil,
       cleanup_count: 0,
-      emergency_cleanup_count: 0
+      emergency_cleanup_count: 0,
+      memory_threshold_mb: memory_threshold_mb,
+      emergency_threshold_mb: emergency_threshold_mb
     }
 
     {:ok, state}
@@ -102,24 +108,24 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
     Logger.debug("[MemoryMonitor] Memory check",
       ets_memory_mb: stats.ets_memory_mb,
       killmail_count: stats.killmail_count,
-      threshold_mb: @memory_threshold_mb
+      threshold_mb: state.memory_threshold_mb
     )
 
     new_state = %{state | last_check: DateTime.utc_now()}
 
     cond do
-      stats.ets_memory_mb > @emergency_threshold_mb ->
+      stats.ets_memory_mb > state.emergency_threshold_mb ->
         Logger.warning("[MemoryMonitor] Emergency memory threshold exceeded!",
           ets_memory_mb: stats.ets_memory_mb,
-          threshold_mb: @emergency_threshold_mb
+          threshold_mb: state.emergency_threshold_mb
         )
 
         perform_emergency_cleanup(new_state)
 
-      stats.ets_memory_mb > @memory_threshold_mb ->
+      stats.ets_memory_mb > state.memory_threshold_mb ->
         Logger.warning("[MemoryMonitor] Memory threshold exceeded",
           ets_memory_mb: stats.ets_memory_mb,
-          threshold_mb: @memory_threshold_mb
+          threshold_mb: state.memory_threshold_mb
         )
 
         perform_standard_cleanup(new_state)
@@ -228,26 +234,12 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
   end
 
   defp remove_oldest_killmails(target_removal_count) do
-    # Get all killmails with their timestamps
-    all_killmails =
-      :ets.tab2list(:killmails)
-      |> Enum.map(fn {id, data} ->
-        # Extract timestamp from killmail data
-        timestamp =
-          case data do
-            %{killmail_time: time} -> time
-            %{"killmail_time" => time} -> time
-            # Fallback
-            _ -> DateTime.utc_now()
-          end
-
-        {id, timestamp}
-      end)
-      |> Enum.sort_by(fn {_id, timestamp} -> timestamp end)
-      |> Enum.take(target_removal_count)
+    # Use a more efficient approach to find the oldest N killmails
+    # without sorting the entire dataset
+    oldest_killmails = find_oldest_killmails(target_removal_count)
 
     # Extract just the killmail IDs for batch removal
-    killmail_ids_to_remove = Enum.map(all_killmails, fn {id, _} -> id end)
+    killmail_ids_to_remove = Enum.map(oldest_killmails, fn {id, _} -> id end)
 
     # Batch remove from killmails table
     Enum.each(killmail_ids_to_remove, fn killmail_id ->
@@ -256,6 +248,67 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
 
     # Batch remove from system indexes
     batch_remove_from_system_indexes(killmail_ids_to_remove)
+  end
+
+  defp find_oldest_killmails(target_count) do
+    # Use ETS foldl to efficiently find the oldest N killmails
+    # without loading and sorting the entire table
+    initial_acc = %{
+      heap: :gb_sets.new(),
+      count: 0,
+      target: target_count
+    }
+
+    result =
+      :ets.foldl(
+        fn {id, data}, acc ->
+          timestamp = extract_timestamp(data)
+          add_to_heap(acc, {id, timestamp})
+        end,
+        initial_acc,
+        :killmails
+      )
+
+    # Convert the heap to a list
+    heap_to_list(result.heap)
+  end
+
+  defp extract_timestamp(data) do
+    case data do
+      %{killmail_time: time} -> time
+      %{"killmail_time" => time} -> time
+      # Fallback
+      _ -> DateTime.utc_now()
+    end
+  end
+
+  defp add_to_heap(%{heap: heap, count: count, target: target} = acc, {id, timestamp}) do
+    if count < target do
+      # If we haven't reached the target count yet, just add the item
+      %{acc | heap: :gb_sets.add({timestamp, id}, heap), count: count + 1}
+    else
+      # If we have reached the target, only add if this item is older than the newest in heap
+      # Get the largest (newest) item in the heap
+      {newest_timestamp, newest_id} = :gb_sets.largest(heap)
+
+      if DateTime.compare(timestamp, newest_timestamp) == :lt do
+        # This item is older than the newest in heap, so replace
+        new_heap =
+          heap
+          |> :gb_sets.delete_any({newest_timestamp, newest_id})
+          |> :gb_sets.add({timestamp, id})
+
+        %{acc | heap: new_heap}
+      else
+        # This item is newer, so keep the current heap
+        acc
+      end
+    end
+  end
+
+  defp heap_to_list(heap) do
+    :gb_sets.to_list(heap)
+    |> Enum.map(fn {timestamp, id} -> {id, timestamp} end)
   end
 
   defp batch_remove_from_system_indexes(killmail_ids_to_remove) do
