@@ -11,7 +11,8 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
 
   alias WandererKills.Core.Storage.CleanupWorker
 
-  @check_interval :timer.seconds(30)
+  # Default check interval if not configured
+  @default_check_interval :timer.seconds(30)
 
   # ============================================================================
   # Client API
@@ -41,18 +42,33 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
 
   @impl true
   def init(_opts) do
-    # Get memory thresholds from configuration
+    # Get all configuration from storage config
     storage_config = Application.get_env(:wanderer_kills, :storage, [])
+
+    # Memory thresholds
     memory_threshold_mb = Keyword.get(storage_config, :memory_threshold_mb, 1000)
     emergency_threshold_mb = Keyword.get(storage_config, :emergency_threshold_mb, 1500)
 
+    # Check interval
+    check_interval_ms =
+      Keyword.get(storage_config, :memory_check_interval_ms, @default_check_interval)
+
+    # Emergency cleanup thresholds
+    emergency_killmail_threshold =
+      Keyword.get(storage_config, :emergency_killmail_threshold, 50_000)
+
+    emergency_removal_percentage = Keyword.get(storage_config, :emergency_removal_percentage, 25)
+
     Logger.info("[MemoryMonitor] Starting ETS memory monitor",
       memory_threshold_mb: memory_threshold_mb,
-      emergency_threshold_mb: emergency_threshold_mb
+      emergency_threshold_mb: emergency_threshold_mb,
+      check_interval_ms: check_interval_ms,
+      emergency_killmail_threshold: emergency_killmail_threshold,
+      emergency_removal_percentage: emergency_removal_percentage
     )
 
     # Schedule first check
-    schedule_check()
+    schedule_check(check_interval_ms)
 
     state = %{
       last_check: nil,
@@ -60,7 +76,10 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
       cleanup_count: 0,
       emergency_cleanup_count: 0,
       memory_threshold_mb: memory_threshold_mb,
-      emergency_threshold_mb: emergency_threshold_mb
+      emergency_threshold_mb: emergency_threshold_mb,
+      check_interval_ms: check_interval_ms,
+      emergency_killmail_threshold: emergency_killmail_threshold,
+      emergency_removal_percentage: emergency_removal_percentage
     }
 
     {:ok, state}
@@ -90,7 +109,7 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
   @impl true
   def handle_info(:scheduled_check, state) do
     new_state = perform_memory_check(state)
-    schedule_check()
+    schedule_check(state.check_interval_ms)
     {:noreply, new_state}
   end
 
@@ -98,8 +117,8 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
   # Private Functions
   # ============================================================================
 
-  defp schedule_check do
-    Process.send_after(self(), :scheduled_check, @check_interval)
+  defp schedule_check(interval_ms) do
+    Process.send_after(self(), :scheduled_check, interval_ms)
   end
 
   defp perform_memory_check(state) do
@@ -185,7 +204,7 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
     CleanupWorker.cleanup_now()
 
     # Then do more aggressive cleanup - reduce TTL temporarily
-    emergency_cleanup_old_killmails()
+    emergency_cleanup_old_killmails(state)
 
     # Force garbage collection
     :erlang.garbage_collect()
@@ -198,7 +217,7 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
     }
   end
 
-  defp emergency_cleanup_old_killmails do
+  defp emergency_cleanup_old_killmails(state) do
     # WARNING: Emergency cleanup performs direct ETS table manipulation without
     # coordination with other processes. While individual ETS operations are atomic,
     # the multi-step cleanup process (deleting from multiple tables) may cause
@@ -218,9 +237,10 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
       # Get current killmail count
       before_count = :ets.info(:killmails, :size) || 0
 
-      # If still too many, remove oldest 25% of killmails
-      if before_count > 50_000 do
-        remove_oldest_killmails(div(before_count, 4))
+      # If still too many, remove oldest percentage of killmails
+      if before_count > state.emergency_killmail_threshold do
+        removal_count = div(before_count * state.emergency_removal_percentage, 100)
+        remove_oldest_killmails(removal_count)
       end
 
       after_count = :ets.info(:killmails, :size) || 0

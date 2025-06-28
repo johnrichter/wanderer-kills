@@ -103,18 +103,32 @@ defmodule WandererKills.Subs.Subscriptions.Broadcaster do
 
     # Broadcast to system topic
     system_topic = PubSubTopics.system_topic(system_id)
-
-    Enum.each(kills, fn kill ->
-      SSEBroadcaster.broadcast_killmail(system_topic, kill)
-    end)
+    system_result = SSEBroadcaster.broadcast_killmails(system_topic, kills)
 
     # Broadcast to all systems topic
     all_systems_topic = PubSubTopics.all_systems_topic()
+    all_systems_result = SSEBroadcaster.broadcast_killmails(all_systems_topic, kills)
 
-    Enum.each(kills, fn kill ->
-      SSEBroadcaster.broadcast_killmail(all_systems_topic, kill)
+    # Handle errors
+    handle_broadcast_errors(system_topic, system_result)
+    handle_broadcast_errors(all_systems_topic, all_systems_result)
+
+    :ok
+  end
+
+  defp handle_broadcast_errors(topic, {:error, errors}) do
+    Enum.each(errors, fn {:error, {reason, killmail}} ->
+      killmail_id = Map.get(killmail, "killmail_id", "unknown")
+
+      Logger.error("[Broadcaster] Failed to broadcast killmail",
+        topic: topic,
+        killmail_id: killmail_id,
+        reason: inspect(reason)
+      )
     end)
   end
+
+  defp handle_broadcast_errors(_topic, :ok), do: :ok
 
   defp log_broadcast(system_id, kills) do
     case kills do
