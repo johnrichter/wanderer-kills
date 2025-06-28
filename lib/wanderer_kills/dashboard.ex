@@ -153,8 +153,9 @@ defmodule WandererKills.Dashboard do
         info = :ets.info(table)
         size = Keyword.get(info, :size, 0)
         memory = Keyword.get(info, :memory, 0)
-        # Convert words to bytes (1 word = 8 bytes on 64-bit systems)
-        memory_bytes = memory * 8
+        # Convert words to bytes using dynamic word size for cross-platform compatibility
+        word_size = :erlang.system_info(:wordsize)
+        memory_bytes = memory * word_size
         memory_mb = Float.round(memory_bytes / (1024 * 1024), 2)
 
         %{

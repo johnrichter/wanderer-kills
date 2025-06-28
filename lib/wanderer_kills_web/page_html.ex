@@ -98,7 +98,7 @@ defmodule WandererKillsWeb.PageHTML do
       <div class="metrics">
         <div class="metric-row">
           <span class="metric-label">Memory Usage</span>
-          <span class="metric-value">#{format_memory(Utils.safe_get(health, [:application, :metrics, :memory_mb]))} MB</span>
+          <span class="metric-value">#{format_memory_mb(Utils.safe_get(health, [:application, :metrics, :memory_mb]))} MB</span>
         </div>
         <div class="metric-row">
           <span class="metric-label">Process Count</span>
@@ -305,8 +305,8 @@ defmodule WandererKillsWeb.PageHTML do
     """
     <footer class="footer">
       <p>
-        WandererKills #{version} • 
-        <a href="https://github.com/wanderer-industries/wanderer-kills" target="_blank">GitHub</a> • 
+        WandererKills #{version} •
+        <a href="https://github.com/wanderer-industries/wanderer-kills" target="_blank">GitHub</a> •
         <a href="/api/openapi">API Documentation</a>
       </p>
     </footer>
@@ -339,14 +339,13 @@ defmodule WandererKillsWeb.PageHTML do
   defp format_latency(num) when is_number(num), do: "#{round(num)}ms"
   defp format_latency(_), do: "N/A"
 
-  defp format_memory(nil), do: "0"
+  defp format_memory_mb(nil), do: "0"
 
-  defp format_memory(bytes) when is_number(bytes) do
-    mb = bytes / (1024 * 1024)
+  defp format_memory_mb(mb) when is_number(mb) do
     format_number(round(mb))
   end
 
-  defp format_memory(_), do: "0"
+  defp format_memory_mb(_), do: "0"
 
   defp format_time_ago(nil), do: "Never"
 
