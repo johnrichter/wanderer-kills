@@ -9,8 +9,15 @@ defmodule WandererKills.Debug.ConnectionAnalyzer do
   def analyze_connections do
     IO.puts("\n=== WebSocket Connection Analysis ===\n")
 
-    # Get WebSocket stats
-    {:ok, stats} = WebSocketStats.get_stats()
+    # Get WebSocket stats with error handling
+    stats = 
+      case WebSocketStats.get_stats() do
+        {:ok, stats} -> stats
+        {:error, reason} ->
+          IO.puts("WARNING: Failed to get WebSocket stats: #{inspect(reason)}")
+          %{connections: %{active: 0, total_connected: 0, total_disconnected: 0}}
+      end
+      
     IO.puts("WebSocket Stats:")
     IO.puts("  Active connections (counter): #{stats.connections.active}")
     IO.puts("  Total connected: #{stats.connections.total_connected}")
@@ -20,8 +27,16 @@ defmodule WandererKills.Debug.ConnectionAnalyzer do
       "  Connection leak: #{stats.connections.total_connected - stats.connections.total_disconnected}"
     )
 
-    # Get all subscriptions
-    subscriptions = SubscriptionManager.list_subscriptions()
+    # Get all subscriptions with error handling
+    subscriptions = 
+      try do
+        SubscriptionManager.list_subscriptions()
+      rescue
+        e ->
+          IO.puts("WARNING: Failed to list subscriptions: #{inspect(e)}")
+          []
+      end
+      
     websocket_subs = Enum.filter(subscriptions, &(&1["socket_pid"] != nil))
 
     IO.puts("\nSubscription Analysis:")
@@ -37,13 +52,17 @@ defmodule WandererKills.Debug.ConnectionAnalyzer do
     IO.puts("  Alive socket processes: #{length(alive_sockets)}")
     IO.puts("  Dead socket processes: #{length(websocket_subs) - length(alive_sockets)}")
 
-    # Check subscription workers
+    # Check subscription workers with error handling
     worker_pids =
       subscriptions
       |> Enum.map(fn sub ->
-        case SubscriptionWorker.lookup_subscription(sub["id"]) do
-          {:ok, pid} -> pid
-          :error -> nil
+        try do
+          case SubscriptionWorker.lookup_subscription(sub["id"]) do
+            {:ok, pid} -> pid
+            :error -> nil
+          end
+        rescue
+          _ -> nil
         end
       end)
       |> Enum.filter(& &1)

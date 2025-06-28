@@ -459,8 +459,7 @@ defmodule WandererKillsWeb.KillmailChannel do
 
   # Handle Phoenix heartbeat messages
   def handle_info(:heartbeat, socket) do
-    # Update heartbeat monitor
-    HeartbeatMonitor.heartbeat(self())
+    # Phoenix handles heartbeats internally, just acknowledge
     {:noreply, socket}
   end
 

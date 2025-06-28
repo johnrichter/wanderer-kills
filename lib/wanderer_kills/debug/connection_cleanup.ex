@@ -19,12 +19,18 @@ defmodule WandererKills.Debug.ConnectionCleanup do
 
     # Find and remove dead subscriptions
     dead_count =
-      websocket_subs
-      |> Enum.map(fn sub ->
+      Enum.reduce(websocket_subs, 0, fn sub, acc ->
         socket_pid = sub["socket_pid"]
 
-        if Process.alive?(socket_pid) do
-          0
+        is_alive = 
+          try do
+            Process.alive?(socket_pid)
+          rescue
+            _ -> false
+          end
+
+        if is_alive do
+          acc
         else
           Logger.info("[ConnectionCleanup] Removing dead subscription",
             subscription_id: sub["id"],
@@ -33,10 +39,9 @@ defmodule WandererKills.Debug.ConnectionCleanup do
           )
 
           SubscriptionManager.remove_subscription(sub["id"])
-          1
+          acc + 1
         end
       end)
-      |> Enum.sum()
 
     Logger.info("[ConnectionCleanup] Removed #{dead_count} dead subscriptions")
 
@@ -51,14 +56,7 @@ defmodule WandererKills.Debug.ConnectionCleanup do
   """
   def reset_connection_stats do
     # Count actual alive WebSocket connections
-    subscriptions = SubscriptionManager.list_subscriptions()
-    websocket_subs = Enum.filter(subscriptions, &(&1["socket_pid"] != nil))
-
-    alive_count =
-      websocket_subs
-      |> Enum.map(& &1["socket_pid"])
-      |> Enum.filter(&Process.alive?/1)
-      |> length()
+    alive_count = length(get_alive_websocket_pids())
 
     # Get current stats
     {:ok, current_stats} = WebSocketStats.get_stats()
@@ -94,26 +92,35 @@ defmodule WandererKills.Debug.ConnectionCleanup do
     channel_processes = find_channel_processes()
 
     # Get all alive socket PIDs from subscriptions
-    alive_sockets =
-      SubscriptionManager.list_subscriptions()
-      |> Enum.filter(&(&1["socket_pid"] != nil))
-      |> Enum.map(& &1["socket_pid"])
-      |> Enum.filter(&Process.alive?/1)
-      |> MapSet.new()
+    alive_sockets = MapSet.new(get_alive_websocket_pids())
 
     # Kill channels not in alive_sockets
     killed_count =
-      channel_processes
-      |> Enum.map(fn pid ->
+      Enum.reduce(channel_processes, 0, fn pid, acc ->
         if MapSet.member?(alive_sockets, pid) do
-          0
+          acc
         else
-          Logger.info("[ConnectionCleanup] Killing orphaned channel process: #{inspect(pid)}")
-          Process.exit(pid, :kill)
-          1
+          Logger.info("[ConnectionCleanup] Shutting down orphaned channel process: #{inspect(pid)}")
+          
+          try do
+            # First try graceful shutdown
+            Process.exit(pid, :shutdown)
+            Process.sleep(50)
+            
+            # If still alive, force kill
+            if Process.alive?(pid) do
+              Logger.warning("[ConnectionCleanup] Process didn't respond to shutdown, forcing: #{inspect(pid)}")
+              Process.exit(pid, :kill)
+            end
+            
+            acc + 1
+          rescue
+            e ->
+              Logger.error("[ConnectionCleanup] Failed to shutdown process: #{inspect(pid)}", error: inspect(e))
+              acc
+          end
         end
       end)
-      |> Enum.sum()
 
     Logger.info("[ConnectionCleanup] Killed #{killed_count} orphaned channel processes")
 
@@ -179,6 +186,23 @@ defmodule WandererKills.Debug.ConnectionCleanup do
           {:"$initial_call", {WandererKillsWeb.KillmailChannel, _, _}} -> true
           _ -> false
         end)
+    end
+  end
+
+  defp get_alive_websocket_pids do
+    try do
+      SubscriptionManager.list_subscriptions()
+      |> Enum.filter(&(&1["socket_pid"] != nil))
+      |> Enum.map(& &1["socket_pid"])
+      |> Enum.filter(fn pid ->
+        try do
+          Process.alive?(pid)
+        rescue
+          _ -> false
+        end
+      end)
+    rescue
+      _ -> []
     end
   end
 end

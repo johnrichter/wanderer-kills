@@ -10,7 +10,6 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
   require Logger
 
   alias WandererKills.Core.Storage.CleanupWorker
-  alias WandererKills.Core.EtsOwner
 
   @check_interval :timer.seconds(30)
   # Trigger cleanup if ETS uses more than 1GB
@@ -131,9 +130,6 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
   end
 
   defp calculate_memory_stats do
-    # Get ETS memory info (not used but kept for future use)
-    _ets_memory = :ets.info(EtsOwner.wanderer_kills_stats_table(), :memory) || 0
-
     # Get table-specific memory
     tables = [
       {:killmails, :ets.info(:killmails, :memory) || 0},
@@ -197,6 +193,13 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
   end
 
   defp emergency_cleanup_old_killmails do
+    # WARNING: Emergency cleanup performs direct ETS table manipulation without
+    # coordination with other processes. While individual ETS operations are atomic,
+    # the multi-step cleanup process (deleting from multiple tables) may cause
+    # temporary inconsistencies. Other processes may observe partially cleaned data.
+    # This is acceptable in emergency situations where memory pressure requires
+    # immediate action to prevent system failure.
+    
     try do
       Logger.warning("[MemoryMonitor] Emergency cleanup - removing killmails older than 12 hours")
 
@@ -243,20 +246,35 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
       |> Enum.sort_by(fn {_id, timestamp} -> timestamp end)
       |> Enum.take(target_removal_count)
 
-    # Remove the oldest killmails
-    Enum.each(all_killmails, fn {killmail_id, _} ->
-      :ets.delete(:killmails, killmail_id)
+    # Extract just the killmail IDs for batch removal
+    killmail_ids_to_remove = Enum.map(all_killmails, fn {id, _} -> id end)
 
-      # Also remove from system indexes
-      remove_from_system_indexes(killmail_id)
+    # Batch remove from killmails table
+    Enum.each(killmail_ids_to_remove, fn killmail_id ->
+      :ets.delete(:killmails, killmail_id)
     end)
+
+    # Batch remove from system indexes
+    batch_remove_from_system_indexes(killmail_ids_to_remove)
   end
 
-  defp remove_from_system_indexes(killmail_id) do
+  defp batch_remove_from_system_indexes(killmail_ids_to_remove) do
+    # Convert to MapSet for O(1) membership checking
+    ids_set = MapSet.new(killmail_ids_to_remove)
+    
+    # Process each system entry only once
     :ets.foldl(
       fn {system_id, killmail_ids}, _acc ->
-        if killmail_id in killmail_ids do
-          update_system_killmails(system_id, killmail_ids, killmail_id)
+        # Check if this system has any of the killmails we're removing
+        new_ids = Enum.reject(killmail_ids, &MapSet.member?(ids_set, &1))
+        
+        if length(new_ids) != length(killmail_ids) do
+          # Only update if we actually removed something
+          if new_ids == [] do
+            :ets.delete(:system_killmails, system_id)
+          else
+            :ets.insert(:system_killmails, {system_id, new_ids})
+          end
         end
       end,
       nil,
@@ -264,13 +282,4 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
     )
   end
 
-  defp update_system_killmails(system_id, killmail_ids, killmail_id) do
-    new_ids = List.delete(killmail_ids, killmail_id)
-
-    if new_ids == [] do
-      :ets.delete(:system_killmails, system_id)
-    else
-      :ets.insert(:system_killmails, {system_id, new_ids})
-    end
-  end
 end

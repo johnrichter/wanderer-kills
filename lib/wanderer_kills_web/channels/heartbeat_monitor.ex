@@ -1,9 +1,11 @@
 defmodule WandererKillsWeb.Channels.HeartbeatMonitor do
   @moduledoc """
-  Monitors WebSocket channels for heartbeat timeouts and cleans up dead connections.
+  Monitors WebSocket channel processes and cleans up dead connections.
 
-  Phoenix has built-in heartbeat functionality, but this module adds an extra
-  layer of monitoring to ensure connections are properly cleaned up.
+  This module tracks WebSocket connections and periodically checks if the
+  underlying processes are still alive, cleaning up any dead connections
+  and their associated subscriptions. Phoenix handles WebSocket timeouts
+  internally, so we only need to monitor process lifecycle.
   """
 
   use GenServer
@@ -13,8 +15,6 @@ defmodule WandererKillsWeb.Channels.HeartbeatMonitor do
   alias WandererKills.Subs.SubscriptionManager
 
   @check_interval :timer.seconds(30)
-  # 1.5x the websocket timeout
-  @heartbeat_timeout :timer.seconds(90)
 
   defmodule State do
     @moduledoc false
@@ -36,12 +36,6 @@ defmodule WandererKillsWeb.Channels.HeartbeatMonitor do
     GenServer.cast(__MODULE__, {:register, socket_pid, user_id, subscription_id})
   end
 
-  @doc """
-  Update heartbeat timestamp for a connection
-  """
-  def heartbeat(socket_pid) do
-    GenServer.cast(__MODULE__, {:heartbeat, socket_pid})
-  end
 
   @doc """
   Unregister a connection (called on normal disconnect)
@@ -101,19 +95,6 @@ defmodule WandererKillsWeb.Channels.HeartbeatMonitor do
     {:noreply, %{state | connections: new_connections}}
   end
 
-  @impl true
-  def handle_cast({:heartbeat, socket_pid}, state) do
-    case Map.get(state.connections, socket_pid) do
-      nil ->
-        # Unknown connection, ignore
-        {:noreply, state}
-
-      conn_info ->
-        updated_info = %{conn_info | last_heartbeat: DateTime.utc_now()}
-        new_connections = Map.put(state.connections, socket_pid, updated_info)
-        {:noreply, %{state | connections: new_connections}}
-    end
-  end
 
   @impl true
   def handle_cast({:unregister, socket_pid}, state) do
@@ -151,14 +132,12 @@ defmodule WandererKillsWeb.Channels.HeartbeatMonitor do
 
   @impl true
   def handle_info(:check_connections, state) do
-    now = DateTime.utc_now()
-    timeout_cutoff = DateTime.add(now, -@heartbeat_timeout, :millisecond)
-
-    # Find timed out connections
+    # Find dead connections
+    # Only consider a connection dead if the process is actually dead
+    # Phoenix handles WebSocket timeouts internally
     {dead_connections, alive_connections} =
-      Enum.split_with(state.connections, fn {pid, info} ->
-        not Process.alive?(pid) or
-          DateTime.compare(info.last_heartbeat, timeout_cutoff) == :lt
+      Enum.split_with(state.connections, fn {pid, _info} ->
+        not Process.alive?(pid)
       end)
 
     # Clean up dead connections
@@ -230,9 +209,21 @@ defmodule WandererKillsWeb.Channels.HeartbeatMonitor do
       reason: :heartbeat_timeout
     })
 
-    # Try to kill the process if it's still alive but unresponsive
+    # Try to shutdown the process gracefully if it's still alive
     if Process.alive?(pid) do
-      Process.exit(pid, :heartbeat_timeout)
+      # First attempt a gentle shutdown
+      Process.exit(pid, :shutdown)
+      
+      # Give it a moment to clean up
+      Process.sleep(100)
+      
+      # If still alive, force kill
+      if Process.alive?(pid) do
+        Logger.warning("[HeartbeatMonitor] Process didn't respond to shutdown, forcing exit",
+          socket_pid: inspect(pid)
+        )
+        Process.exit(pid, :kill)
+      end
     end
   end
 end
