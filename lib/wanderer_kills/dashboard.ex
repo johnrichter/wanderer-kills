@@ -46,7 +46,7 @@ defmodule WandererKills.Dashboard do
   def get_dashboard_data do
     try do
       # Gather all status information
-      status = UnifiedStatus.get_status() || %{}
+      status = UnifiedStatus.get_status()
 
       # Get health information
       full_health = HealthChecks.check_health()
@@ -70,7 +70,12 @@ defmodule WandererKills.Dashboard do
 
       # Get uptime and version safely
       uptime = format_uptime(Map.get(status, :uptime_seconds, 0))
-      version = Application.spec(:wanderer_kills, :vsn) |> to_string() || "unknown"
+
+      version =
+        case Application.spec(:wanderer_kills, :vsn) do
+          nil -> "unknown"
+          vsn -> to_string(vsn)
+        end
 
       # Get ETS storage statistics
       ets_stats = get_ets_stats()
@@ -112,8 +117,7 @@ defmodule WandererKills.Dashboard do
 
   defp get_websocket_stats do
     case WebSocketStats.get_stats() do
-      {:ok, stats} when is_map(stats) -> stats
-      stats when is_map(stats) -> stats
+      {:ok, stats} -> stats
       _ -> %{}
     end
   end
