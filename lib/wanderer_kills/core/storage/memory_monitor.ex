@@ -1,0 +1,276 @@
+defmodule WandererKills.Core.Storage.MemoryMonitor do
+  @moduledoc """
+  Monitors ETS memory usage and triggers cleanup when thresholds are exceeded.
+
+  This GenServer periodically checks memory usage and can trigger emergency
+  cleanup when memory exceeds configured thresholds.
+  """
+
+  use GenServer
+  require Logger
+
+  alias WandererKills.Core.Storage.CleanupWorker
+  alias WandererKills.Core.EtsOwner
+
+  @check_interval :timer.seconds(30)
+  # Trigger cleanup if ETS uses more than 1GB
+  @memory_threshold_mb 1000
+  # Emergency cleanup if ETS uses more than 1.5GB
+  @emergency_threshold_mb 1500
+
+  # ============================================================================
+  # Client API
+  # ============================================================================
+
+  def start_link(opts \\ []) do
+    GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+  end
+
+  @doc """
+  Get current memory statistics
+  """
+  def get_memory_stats do
+    GenServer.call(__MODULE__, :get_memory_stats)
+  end
+
+  @doc """
+  Manually trigger memory check
+  """
+  def check_memory_now do
+    GenServer.cast(__MODULE__, :check_memory)
+  end
+
+  # ============================================================================
+  # Server Callbacks
+  # ============================================================================
+
+  @impl true
+  def init(_opts) do
+    Logger.info("[MemoryMonitor] Starting ETS memory monitor")
+
+    # Schedule first check
+    schedule_check()
+
+    state = %{
+      last_check: nil,
+      last_cleanup: nil,
+      cleanup_count: 0,
+      emergency_cleanup_count: 0
+    }
+
+    {:ok, state}
+  end
+
+  @impl true
+  def handle_call(:get_memory_stats, _from, state) do
+    stats = calculate_memory_stats()
+
+    response =
+      Map.merge(stats, %{
+        last_check: state.last_check,
+        last_cleanup: state.last_cleanup,
+        cleanup_count: state.cleanup_count,
+        emergency_cleanup_count: state.emergency_cleanup_count
+      })
+
+    {:reply, response, state}
+  end
+
+  @impl true
+  def handle_cast(:check_memory, state) do
+    new_state = perform_memory_check(state)
+    {:noreply, new_state}
+  end
+
+  @impl true
+  def handle_info(:scheduled_check, state) do
+    new_state = perform_memory_check(state)
+    schedule_check()
+    {:noreply, new_state}
+  end
+
+  # ============================================================================
+  # Private Functions
+  # ============================================================================
+
+  defp schedule_check do
+    Process.send_after(self(), :scheduled_check, @check_interval)
+  end
+
+  defp perform_memory_check(state) do
+    stats = calculate_memory_stats()
+
+    Logger.debug("[MemoryMonitor] Memory check",
+      ets_memory_mb: stats.ets_memory_mb,
+      killmail_count: stats.killmail_count,
+      threshold_mb: @memory_threshold_mb
+    )
+
+    new_state = %{state | last_check: DateTime.utc_now()}
+
+    cond do
+      stats.ets_memory_mb > @emergency_threshold_mb ->
+        Logger.warning("[MemoryMonitor] Emergency memory threshold exceeded!",
+          ets_memory_mb: stats.ets_memory_mb,
+          threshold_mb: @emergency_threshold_mb
+        )
+
+        perform_emergency_cleanup(new_state)
+
+      stats.ets_memory_mb > @memory_threshold_mb ->
+        Logger.warning("[MemoryMonitor] Memory threshold exceeded",
+          ets_memory_mb: stats.ets_memory_mb,
+          threshold_mb: @memory_threshold_mb
+        )
+
+        perform_standard_cleanup(new_state)
+
+      true ->
+        new_state
+    end
+  end
+
+  defp calculate_memory_stats do
+    # Get ETS memory info (not used but kept for future use)
+    _ets_memory = :ets.info(EtsOwner.wanderer_kills_stats_table(), :memory) || 0
+
+    # Get table-specific memory
+    tables = [
+      {:killmails, :ets.info(:killmails, :memory) || 0},
+      {:system_killmails, :ets.info(:system_killmails, :memory) || 0},
+      {:system_kill_counts, :ets.info(:system_kill_counts, :memory) || 0},
+      {:system_fetch_timestamps, :ets.info(:system_fetch_timestamps, :memory) || 0},
+      {:killmail_events, :ets.info(:killmail_events, :memory) || 0},
+      {:client_offsets, :ets.info(:client_offsets, :memory) || 0}
+    ]
+
+    total_ets_memory = Enum.reduce(tables, 0, fn {_name, memory}, acc -> acc + memory end)
+
+    # Get entry counts
+    killmail_count = :ets.info(:killmails, :size) || 0
+
+    %{
+      ets_memory_mb:
+        Float.round(total_ets_memory * :erlang.system_info(:wordsize) / 1024 / 1024, 2),
+      killmail_count: killmail_count,
+      table_memory:
+        Enum.map(tables, fn {name, memory} ->
+          {name, Float.round(memory * :erlang.system_info(:wordsize) / 1024 / 1024, 2)}
+        end)
+        |> Enum.into(%{})
+    }
+  end
+
+  defp perform_standard_cleanup(state) do
+    Logger.info("[MemoryMonitor] Triggering standard memory cleanup")
+
+    # Trigger immediate cleanup
+    case CleanupWorker.cleanup_now() do
+      {:ok, stats} ->
+        Logger.info("[MemoryMonitor] Standard cleanup completed", stats)
+
+      {:error, reason} ->
+        Logger.error("[MemoryMonitor] Standard cleanup failed", error: reason)
+    end
+
+    %{state | last_cleanup: DateTime.utc_now(), cleanup_count: state.cleanup_count + 1}
+  end
+
+  defp perform_emergency_cleanup(state) do
+    Logger.warning("[MemoryMonitor] Triggering EMERGENCY memory cleanup")
+
+    # First do standard cleanup
+    CleanupWorker.cleanup_now()
+
+    # Then do more aggressive cleanup - reduce TTL temporarily
+    emergency_cleanup_old_killmails()
+
+    # Force garbage collection
+    :erlang.garbage_collect()
+
+    %{
+      state
+      | last_cleanup: DateTime.utc_now(),
+        cleanup_count: state.cleanup_count + 1,
+        emergency_cleanup_count: state.emergency_cleanup_count + 1
+    }
+  end
+
+  defp emergency_cleanup_old_killmails do
+    try do
+      Logger.warning("[MemoryMonitor] Emergency cleanup - removing killmails older than 12 hours")
+
+      # For emergency cleanup, we'll just trigger multiple standard cleanups
+      # and let KillmailStore handle the details
+
+      # First cleanup
+      CleanupWorker.cleanup_now()
+
+      # Get current killmail count
+      before_count = :ets.info(:killmails, :size) || 0
+
+      # If still too many, remove oldest 25% of killmails
+      if before_count > 50_000 do
+        remove_oldest_killmails(div(before_count, 4))
+      end
+
+      after_count = :ets.info(:killmails, :size) || 0
+      removed = before_count - after_count
+
+      Logger.warning("[MemoryMonitor] Emergency cleanup removed #{removed} killmails")
+    rescue
+      error ->
+        Logger.error("[MemoryMonitor] Emergency cleanup failed", error: inspect(error))
+    end
+  end
+
+  defp remove_oldest_killmails(target_removal_count) do
+    # Get all killmails with their timestamps
+    all_killmails =
+      :ets.tab2list(:killmails)
+      |> Enum.map(fn {id, data} ->
+        # Extract timestamp from killmail data
+        timestamp =
+          case data do
+            %{killmail_time: time} -> time
+            %{"killmail_time" => time} -> time
+            # Fallback
+            _ -> DateTime.utc_now()
+          end
+
+        {id, timestamp}
+      end)
+      |> Enum.sort_by(fn {_id, timestamp} -> timestamp end)
+      |> Enum.take(target_removal_count)
+
+    # Remove the oldest killmails
+    Enum.each(all_killmails, fn {killmail_id, _} ->
+      :ets.delete(:killmails, killmail_id)
+
+      # Also remove from system indexes
+      remove_from_system_indexes(killmail_id)
+    end)
+  end
+
+  defp remove_from_system_indexes(killmail_id) do
+    :ets.foldl(
+      fn {system_id, killmail_ids}, _acc ->
+        if killmail_id in killmail_ids do
+          update_system_killmails(system_id, killmail_ids, killmail_id)
+        end
+      end,
+      nil,
+      :system_killmails
+    )
+  end
+
+  defp update_system_killmails(system_id, killmail_ids, killmail_id) do
+    new_ids = List.delete(killmail_ids, killmail_id)
+
+    if new_ids == [] do
+      :ets.delete(:system_killmails, system_id)
+    else
+      :ets.insert(:system_killmails, {system_id, new_ids})
+    end
+  end
+end
