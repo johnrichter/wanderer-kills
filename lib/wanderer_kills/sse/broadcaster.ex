@@ -21,11 +21,29 @@ defmodule WandererKills.SSE.Broadcaster do
         # SSE library expects {pubsub_name, data} format
         message = {@pubsub_name, json_data}
 
-        Logger.debug("Broadcasting SSE message to topic: #{topic}",
-          message_format: inspect(message)
+        Logger.info("[SSE] Broadcasting killmail to SSE subscribers",
+          topic: topic,
+          killmail_id: killmail_map["killmail_id"],
+          system_id: killmail_map["system_id"],
+          victim_ship: killmail_map["victim"]["ship_name"] || "Unknown"
         )
 
-        Phoenix.PubSub.broadcast(@pubsub_name, topic, message)
+        result = Phoenix.PubSub.broadcast(@pubsub_name, topic, message)
+
+        # Track SSE event sent
+        :telemetry.execute([:wanderer_kills, :sse, :event, :sent], %{count: 1}, %{
+          # We don't track individual connections for broadcasts
+          connection_id: "broadcast",
+          event_type: "killmail"
+        })
+
+        Logger.info("[SSE] Killmail broadcast completed",
+          topic: topic,
+          killmail_id: killmail_map["killmail_id"],
+          result: result
+        )
+
+        result
 
       {:error, reason} ->
         Logger.error("Failed to encode killmail for SSE broadcast",
@@ -42,6 +60,12 @@ defmodule WandererKills.SSE.Broadcaster do
   """
   @spec broadcast_killmails(String.t(), [map()]) :: :ok | {:error, [term()]}
   def broadcast_killmails(topic, killmails) when is_list(killmails) do
+    Logger.info("[SSE] Broadcasting batch of killmails to SSE subscribers",
+      topic: topic,
+      count: length(killmails),
+      killmail_ids: Enum.map(killmails, & &1["killmail_id"])
+    )
+
     results =
       Enum.map(killmails, fn killmail ->
         case broadcast_killmail(topic, killmail) do
@@ -76,9 +100,16 @@ defmodule WandererKills.SSE.Broadcaster do
     case Jason.encode(test_data) do
       {:ok, json_data} ->
         message = {@pubsub_name, json_data}
-        Phoenix.PubSub.broadcast(@pubsub_name, topic, message)
-        Logger.info("Sent SSE test message to topic: #{topic}")
-        :ok
+        result = Phoenix.PubSub.broadcast(@pubsub_name, topic, message)
+
+        # Track SSE test event sent
+        :telemetry.execute([:wanderer_kills, :sse, :event, :sent], %{count: 1}, %{
+          connection_id: "test_broadcast",
+          event_type: "test"
+        })
+
+        Logger.info("[SSE] Sent test message to SSE subscribers", topic: topic)
+        result
 
       {:error, reason} ->
         Logger.error("Failed to encode test message", reason: reason)

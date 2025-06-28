@@ -67,12 +67,22 @@ defmodule WandererKillsWeb.KillStreamController do
   def stream(conn, params) do
     case FilterParser.parse(params) do
       {:ok, filters} ->
-        Logger.info("Starting SSE stream", filters: filters, remote_ip: get_remote_ip(conn))
+        remote_ip = get_remote_ip(conn)
+        Logger.info("Starting SSE stream", filters: filters, remote_ip: remote_ip)
 
         # Determine PubSub topics based on filters
         topics = determine_topics(filters)
 
         Logger.info("SSE subscribing to topics", topics: topics, filters: filters)
+
+        # Track SSE connection start
+        connection_id = generate_connection_id()
+
+        :telemetry.execute([:wanderer_kills, :sse, :connection, :start], %{count: 1}, %{
+          connection_id: connection_id,
+          ip: remote_ip,
+          filters: filters
+        })
 
         # Stream events from PubSub topics using sse_phoenix_pubsub
         # This function hijacks the connection and never returns
@@ -152,6 +162,10 @@ defmodule WandererKillsWeb.KillStreamController do
         # No specific filters, subscribe to all
         [PubSubTopics.all_systems_topic()]
     end
+  end
+
+  defp generate_connection_id do
+    System.unique_integer([:positive]) |> Integer.to_string()
   end
 
   defp get_remote_ip(conn) do
