@@ -1,6 +1,8 @@
 defmodule WandererKills.Subs.Subscriptions.BaseIndexTest do
   use ExUnit.Case, async: false
 
+  require Logger
+
   alias WandererKills.Subs.Subscriptions.BaseIndex
 
   # Create a test implementation of BaseIndex
@@ -55,7 +57,7 @@ defmodule WandererKills.Subs.Subscriptions.BaseIndexTest do
 
         _ ->
           # Log and re-raise any unexpected errors
-          IO.puts("Unexpected error in test clear: #{inspect(error)}")
+          Logger.error("Unexpected error in test clear: #{inspect(error)}")
           reraise error, __STACKTRACE__
       end
   catch
@@ -69,7 +71,7 @@ defmodule WandererKills.Subs.Subscriptions.BaseIndexTest do
 
     kind, reason ->
       # Log and re-raise any other unexpected errors
-      IO.puts("Unexpected catch in test clear: #{inspect({kind, reason})}")
+      Logger.error("Unexpected catch in test clear: #{inspect({kind, reason})}")
 
       reraise RuntimeError,
               "Unexpected error in test clear: #{inspect({kind, reason})}",
