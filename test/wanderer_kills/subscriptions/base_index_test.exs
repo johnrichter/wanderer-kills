@@ -46,14 +46,28 @@ defmodule WandererKills.Subs.Subscriptions.BaseIndexTest do
       TestEntityIndex.clear()
     end
   rescue
-    _ ->
-      # If clear fails, just ensure it's running for next test
-      # Don't try to clear again to avoid infinite loop
+    # Only catch expected GenServer-related errors
+    error in [GenServer.Error] ->
+      # GenServer is not responding properly
+      ensure_test_index_running()
+
+    error when error.__struct__ in [ArgumentError] ->
+      # Invalid arguments or state
       ensure_test_index_running()
   catch
-    :exit, _ ->
-      # Handle GenServer call timeouts/exits
+    :exit, {:noproc, _} ->
+      # GenServer process doesn't exist
       ensure_test_index_running()
+
+    :exit, {:timeout, _} ->
+      # GenServer call timeout
+      ensure_test_index_running()
+
+    # Re-raise any other unexpected errors
+    kind, reason ->
+      reraise RuntimeError,
+              "Unexpected error in test clear: #{inspect({kind, reason})}",
+              __STACKTRACE__
   end
 
   describe "BaseIndex behaviour compliance" do
