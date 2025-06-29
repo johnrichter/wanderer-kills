@@ -29,6 +29,10 @@ defmodule WandererKills.Dashboard do
                 {:counters, "🔢", "Counters"}
               ])
 
+  # RedisQ reports stats every 60 seconds. We consider data stale if it's older than
+  # 70 seconds to allow for some processing delay and clock drift
+  @redisq_window_staleness_seconds 70
+
   @doc """
   Gathers all dashboard data needed for display.
 
@@ -242,7 +246,7 @@ defmodule WandererKills.Dashboard do
     # Calculate seconds since last reset
     seconds_elapsed = DateTime.diff(DateTime.utc_now(), last_reset, :second)
 
-    if seconds_elapsed > 0 and seconds_elapsed <= 70 do
+    if seconds_elapsed > 0 and seconds_elapsed <= @redisq_window_staleness_seconds do
       # If we have a valid window (not stale), calculate rate
       # Normalize to per-minute rate
       round(window_kills * 60 / seconds_elapsed)
