@@ -21,7 +21,7 @@ defmodule WandererKills.SSE.Broadcaster do
         # SSE library expects {pubsub_name, data} format
         message = {@pubsub_name, json_data}
 
-        if Mix.env() == :dev do
+        if Application.get_env(:wanderer_kills, :env) == :dev do
           Logger.info(
             "[SSE] Broadcasting killmail to SSE subscribers - Topic: #{topic}, Killmail: #{killmail_map["killmail_id"]}, System: #{killmail_map["system_id"]}, Victim Ship: #{killmail_map["victim"]["ship_name"] || "Unknown"}"
           )
@@ -38,7 +38,7 @@ defmodule WandererKills.SSE.Broadcaster do
           event_type: "killmail"
         })
 
-        if Mix.env() == :dev do
+        if Application.get_env(:wanderer_kills, :env) == :dev do
           Logger.info(
             "[SSE] Killmail broadcast completed - Topic: #{topic}, Killmail: #{killmail_map["killmail_id"]}, Result: #{inspect(result)}"
           )
@@ -61,7 +61,7 @@ defmodule WandererKills.SSE.Broadcaster do
   """
   @spec broadcast_killmails(String.t(), [map()]) :: :ok | {:error, [term()]}
   def broadcast_killmails(topic, killmails) when is_list(killmails) do
-    if Mix.env() == :dev do
+    if Application.get_env(:wanderer_kills, :env) == :dev do
       killmail_ids = Enum.map(killmails, & &1["killmail_id"])
 
       Logger.info(
@@ -114,7 +114,7 @@ defmodule WandererKills.SSE.Broadcaster do
           event_type: "test"
         })
 
-        if Mix.env() == :dev do
+        if Application.get_env(:wanderer_kills, :env) == :dev do
           Logger.info("[SSE] Sent test message to SSE subscribers - Topic: #{topic}")
         end
 

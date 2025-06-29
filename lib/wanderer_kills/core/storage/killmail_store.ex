@@ -21,6 +21,10 @@ defmodule WandererKills.Core.Storage.KillmailStore do
   config :wanderer_kills, :storage,
     enable_event_streaming: true  # Default: true
   ```
+
+  ## Environment Variables
+
+  - `KILLMAIL_RETENTION_DAYS` - Number of days to retain killmail data (default: 2)
   """
 
   @behaviour WandererKills.Core.Storage.Behaviour
@@ -632,14 +636,21 @@ defmodule WandererKills.Core.Storage.KillmailStore do
 
       now = DateTime.utc_now()
 
-      # Define TTLs in seconds
-      # 2 days (reduced from 7 days)
-      killmail_ttl = 2 * 24 * 60 * 60
-      # 12 hours (reduced from 1 day)
+      # Define TTLs in seconds - configurable via environment variables
+      killmail_retention_days =
+        System.get_env("KILLMAIL_RETENTION_DAYS", "2")
+        |> String.to_integer()
+
+      killmail_ttl = killmail_retention_days * 24 * 60 * 60
+
+      Logger.info(
+        "[KillmailStore] Using retention settings: #{killmail_retention_days} days for killmails"
+      )
+
+      # Other TTLs remain hardcoded for now (12 hours)
       system_count_ttl = 12 * 60 * 60
-      # 12 hours (reduced from 1 day)
       timestamp_ttl = 12 * 60 * 60
-      # 1 day (reduced from 3 days)
+      # 1 day
       client_offset_ttl = 24 * 60 * 60
 
       # Track cleanup stats
