@@ -35,7 +35,7 @@ mix test.coverage.ci     # Generate JSON coverage for CI
 ### Code Quality
 ```bash
 mix format               # Format code
-mix credo --strict      # Run static analysis
+mix credo              # Run static analysis
 mix dialyzer           # Run type checking
 mix check             # Run format check, credo, and dialyzer
 ```
