@@ -46,14 +46,18 @@ defmodule WandererKills.Subs.Subscriptions.BaseIndexTest do
       TestEntityIndex.clear()
     end
   rescue
-    # Only catch expected GenServer-related errors
-    error in [GenServer.Error] ->
-      # GenServer is not responding properly
-      ensure_test_index_running()
+    # Catch specific expected errors and re-raise unexpected ones
+    error ->
+      case error do
+        %ArgumentError{} ->
+          # Invalid arguments or state
+          ensure_test_index_running()
 
-    error when error.__struct__ in [ArgumentError] ->
-      # Invalid arguments or state
-      ensure_test_index_running()
+        _ ->
+          # Log and re-raise any unexpected errors
+          IO.puts("Unexpected error in test clear: #{inspect(error)}")
+          reraise error, __STACKTRACE__
+      end
   catch
     :exit, {:noproc, _} ->
       # GenServer process doesn't exist
@@ -63,8 +67,10 @@ defmodule WandererKills.Subs.Subscriptions.BaseIndexTest do
       # GenServer call timeout
       ensure_test_index_running()
 
-    # Re-raise any other unexpected errors
     kind, reason ->
+      # Log and re-raise any other unexpected errors
+      IO.puts("Unexpected catch in test clear: #{inspect({kind, reason})}")
+
       reraise RuntimeError,
               "Unexpected error in test clear: #{inspect({kind, reason})}",
               __STACKTRACE__
