@@ -53,13 +53,13 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
     # Memory thresholds - configurable via environment variables
     default_memory_threshold =
       case Integer.parse(System.get_env("MEMORY_THRESHOLD_MB", "1000")) do
-        {value, ""} -> value
+        {value, ""} when value > 0 -> value
         _ -> 1000
       end
 
     default_emergency_threshold =
       case Integer.parse(System.get_env("EMERGENCY_MEMORY_THRESHOLD_MB", "1500")) do
-        {value, ""} -> value
+        {value, ""} when value > 0 -> value
         _ -> 1500
       end
 
@@ -85,8 +85,7 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
       check_interval_ms: check_interval_ms,
       emergency_killmail_threshold: emergency_killmail_threshold,
       emergency_removal_percentage: emergency_removal_percentage,
-      source:
-        "env_vars: #{System.get_env("MEMORY_THRESHOLD_MB", "default")}/#{System.get_env("EMERGENCY_MEMORY_THRESHOLD_MB", "default")}"
+      effective_thresholds: "#{memory_threshold_mb}MB/#{emergency_threshold_mb}MB"
     )
 
     # Schedule first check

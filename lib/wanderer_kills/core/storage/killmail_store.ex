@@ -623,11 +623,11 @@ defmodule WandererKills.Core.Storage.KillmailStore do
   Performs cleanup of old data based on configured TTLs.
 
   TTL Configuration:
-  - killmails: 2 days
-  - system_killmails: 2 days
+  - killmails: Configurable via KILLMAIL_RETENTION_DAYS env var (default: 2 days)
+  - system_killmails: Same as killmails retention
   - system_kill_counts: Cleaned when system has no killmails
   - system_fetch_timestamps: 12 hours
-  - killmail_events: 2 days
+  - killmail_events: Same as killmails retention
   - client_offsets: 1 day
   """
   def cleanup_old_data do
