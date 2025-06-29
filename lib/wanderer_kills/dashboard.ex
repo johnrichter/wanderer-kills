@@ -9,6 +9,8 @@ defmodule WandererKills.Dashboard do
 
   require Logger
 
+  alias WandererKills.Core.EtsOwner
+
   alias WandererKills.Core.Observability.{
     HealthChecks,
     UnifiedStatus,
@@ -189,8 +191,8 @@ defmodule WandererKills.Dashboard do
 
     processing_lag = Utils.safe_get(status, [:metrics, :processing, :processing_lag_seconds], 0)
 
-    # Calculate processing rate (received per minute)
-    processing_rate = calculate_processing_rate(total_processed)
+    # Calculate processing rate using window-based statistics
+    processing_rate = calculate_current_processing_rate(status)
 
     # Format last processed time
     last_processed = format_last_processed_time(last_killmail_ago)
@@ -205,9 +207,54 @@ defmodule WandererKills.Dashboard do
     }
   end
 
-  defp calculate_processing_rate(total_processed) do
-    # Simple rate calculation based on uptime
-    # This is a rough estimate - in production you'd want to track this over time
+  defp calculate_current_processing_rate(status) do
+    # Get the raw RedisQ stats from ETS for more accurate rate calculation
+    case :ets.info(EtsOwner.wanderer_kills_stats_table()) do
+      :undefined ->
+        # If ETS table is not available, fall back to simple calculation
+        total = Utils.safe_get(status, [:metrics, :processing, :redisq_received], 0)
+        calculate_simple_rate_from_total(total)
+
+      _ ->
+        # Try to get the raw stats with window information
+        calculate_rate_from_ets_stats(status)
+    end
+  end
+
+  defp calculate_rate_from_ets_stats(status) do
+    case :ets.lookup(EtsOwner.wanderer_kills_stats_table(), :redisq_stats) do
+      [{:redisq_stats, stats}] when is_map(stats) ->
+        calculate_rate_from_window_stats(stats)
+
+      _ ->
+        # No stats available, use simple calculation
+        total = Utils.safe_get(status, [:metrics, :processing, :redisq_received], 0)
+        calculate_simple_rate_from_total(total)
+    end
+  end
+
+  defp calculate_rate_from_window_stats(stats) do
+    # RedisQ tracks kills_received in 60-second windows
+    # Use the window stats for a more accurate current rate
+    window_kills = Map.get(stats, :kills_received, 0)
+    last_reset = Map.get(stats, :last_reset, DateTime.utc_now())
+
+    # Calculate seconds since last reset
+    seconds_elapsed = DateTime.diff(DateTime.utc_now(), last_reset, :second)
+
+    if seconds_elapsed > 0 and seconds_elapsed <= 70 do
+      # If we have a valid window (not stale), calculate rate
+      # Normalize to per-minute rate
+      round(window_kills * 60 / seconds_elapsed)
+    else
+      # Fall back to simple calculation if window is stale
+      total = Map.get(stats, :total_kills_received, 0)
+      calculate_simple_rate_from_total(total)
+    end
+  end
+
+  defp calculate_simple_rate_from_total(total_processed) do
+    # Fallback: Simple average since startup
     uptime_minutes = max(1, div(uptime_seconds(), 60))
     round(total_processed / uptime_minutes)
   end
@@ -225,6 +272,9 @@ defmodule WandererKills.Dashboard do
 
   defp format_last_processed_time(_), do: "Unknown"
 
+  # Returns the Erlang VM's wall clock time since start (not the specific application runtime)
+  # This represents how long the BEAM VM has been running, which may be longer than
+  # the actual application uptime if the VM was started before the application
   defp uptime_seconds do
     {uptime_ms, _} = :erlang.statistics(:wall_clock)
     div(uptime_ms, 1000)

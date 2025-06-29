@@ -3,20 +3,23 @@ import Config
 # Runtime configuration that can read environment variables
 # This replaces the deprecated init/2 callback in the endpoint
 
-# Configure the port for the Phoenix endpoint
-port_str = System.get_env("PORT") || "4004"
-
-port =
+# Helper function to parse and validate port numbers
+defp parse_and_validate_port(port_str, env_var_name) do
   case Integer.parse(port_str) do
-    {port, ""} when port > 0 and port <= 65535 ->
+    {port, ""} when port > 0 and port <= 65_535 ->
       port
 
     _ ->
       raise """
-      Invalid PORT environment variable: #{inspect(port_str)}
-      PORT must be a valid integer between 1 and 65535
+      Invalid #{env_var_name} environment variable: #{inspect(port_str)}
+      #{env_var_name} must be a valid integer between 1 and 65535
       """
   end
+end
+
+# Configure the port for the Phoenix endpoint
+port_str = System.get_env("PORT") || "4004"
+port = parse_and_validate_port(port_str, "PORT")
 
 config :wanderer_kills, WandererKillsWeb.Endpoint, http: [port: port]
 
@@ -37,18 +40,8 @@ scheme = System.get_env("SCHEME") || if(config_env() == :prod, do: "https", else
 url_port =
   System.get_env("URL_PORT") || if(config_env() == :prod, do: "443", else: to_string(port))
 
-# Parse URL port
-url_port_int =
-  case Integer.parse(url_port) do
-    {port, ""} when port > 0 and port <= 65535 ->
-      port
-
-    _ ->
-      raise """
-      Invalid URL_PORT environment variable: #{inspect(url_port)}
-      URL_PORT must be a valid integer between 1 and 65535
-      """
-  end
+# Parse URL port using the shared helper function
+url_port_int = parse_and_validate_port(url_port, "URL_PORT")
 
 config :wanderer_kills, WandererKillsWeb.Endpoint,
   url: [host: host, port: url_port_int, scheme: scheme]
