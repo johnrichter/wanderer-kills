@@ -10,6 +10,26 @@ defmodule WandererKills.SSE.Broadcaster do
 
   @pubsub_name WandererKills.PubSub
 
+  # Event type constants
+  @event_type_killmail "killmail"
+  @event_type_test "test"
+
+  # Private helper to check if dev environment
+  defp dev_env? do
+    Application.get_env(:wanderer_kills, :env) == :dev
+  end
+
+  # Private helper to emit telemetry events
+  defp emit_telemetry(topic, event_type, prefix \\ "broadcast") do
+    connection_id =
+      "#{prefix}_#{String.replace(topic, ":", "_")}_#{System.system_time(:millisecond)}"
+
+    :telemetry.execute([:wanderer_kills, :sse, :event, :sent], %{count: 1}, %{
+      connection_id: connection_id,
+      event_type: event_type
+    })
+  end
+
   @doc """
   Broadcasts a killmail to SSE subscribers with proper formatting.
   """
@@ -21,7 +41,7 @@ defmodule WandererKills.SSE.Broadcaster do
         # SSE library expects {pubsub_name, data} format
         message = {@pubsub_name, json_data}
 
-        if Application.get_env(:wanderer_kills, :env) == :dev do
+        if dev_env?() do
           Logger.info(
             "[SSE] Broadcasting killmail to SSE subscribers - Topic: #{topic}, Killmail: #{killmail_map["killmail_id"]}, System: #{killmail_map["system_id"]}, Victim Ship: #{killmail_map["victim"]["ship_name"] || "Unknown"}"
           )
@@ -30,15 +50,9 @@ defmodule WandererKills.SSE.Broadcaster do
         result = Phoenix.PubSub.broadcast(@pubsub_name, topic, message)
 
         # Track SSE event sent
-        connection_id =
-          "broadcast_#{String.replace(topic, ":", "_")}_#{System.system_time(:millisecond)}"
+        emit_telemetry(topic, @event_type_killmail)
 
-        :telemetry.execute([:wanderer_kills, :sse, :event, :sent], %{count: 1}, %{
-          connection_id: connection_id,
-          event_type: "killmail"
-        })
-
-        if Application.get_env(:wanderer_kills, :env) == :dev do
+        if dev_env?() do
           Logger.info(
             "[SSE] Killmail broadcast completed - Topic: #{topic}, Killmail: #{killmail_map["killmail_id"]}, Result: #{inspect(result)}"
           )
@@ -61,7 +75,7 @@ defmodule WandererKills.SSE.Broadcaster do
   """
   @spec broadcast_killmails(String.t(), [map()]) :: :ok | {:error, [term()]}
   def broadcast_killmails(topic, killmails) when is_list(killmails) do
-    if Application.get_env(:wanderer_kills, :env) == :dev do
+    if dev_env?() do
       killmail_ids = Enum.map(killmails, & &1["killmail_id"])
 
       Logger.info(
@@ -106,15 +120,9 @@ defmodule WandererKills.SSE.Broadcaster do
         result = Phoenix.PubSub.broadcast(@pubsub_name, topic, message)
 
         # Track SSE test event sent
-        connection_id =
-          "test_broadcast_#{String.replace(topic, ":", "_")}_#{System.system_time(:millisecond)}"
+        emit_telemetry(topic, @event_type_test, "test_broadcast")
 
-        :telemetry.execute([:wanderer_kills, :sse, :event, :sent], %{count: 1}, %{
-          connection_id: connection_id,
-          event_type: "test"
-        })
-
-        if Application.get_env(:wanderer_kills, :env) == :dev do
+        if dev_env?() do
           Logger.info("[SSE] Sent test message to SSE subscribers - Topic: #{topic}")
         end
 

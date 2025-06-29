@@ -638,8 +638,10 @@ defmodule WandererKills.Core.Storage.KillmailStore do
 
       # Define TTLs in seconds - configurable via environment variables
       killmail_retention_days =
-        System.get_env("KILLMAIL_RETENTION_DAYS", "2")
-        |> String.to_integer()
+        case Integer.parse(System.get_env("KILLMAIL_RETENTION_DAYS", "2")) do
+          {value, ""} when value > 0 -> value
+          _ -> 2
+        end
 
       killmail_ttl = killmail_retention_days * 24 * 60 * 60
 

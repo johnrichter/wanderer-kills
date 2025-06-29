@@ -52,12 +52,16 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
 
     # Memory thresholds - configurable via environment variables
     default_memory_threshold =
-      System.get_env("MEMORY_THRESHOLD_MB", "1000")
-      |> String.to_integer()
+      case Integer.parse(System.get_env("MEMORY_THRESHOLD_MB", "1000")) do
+        {value, ""} -> value
+        _ -> 1000
+      end
 
     default_emergency_threshold =
-      System.get_env("EMERGENCY_MEMORY_THRESHOLD_MB", "1500")
-      |> String.to_integer()
+      case Integer.parse(System.get_env("EMERGENCY_MEMORY_THRESHOLD_MB", "1500")) do
+        {value, ""} -> value
+        _ -> 1500
+      end
 
     memory_threshold_mb =
       Keyword.get(storage_config, :memory_threshold_mb, default_memory_threshold)
