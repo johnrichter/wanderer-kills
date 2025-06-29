@@ -28,6 +28,31 @@ config :wanderer_kills, :features,
   smart_rate_limiting: smart_rate_limiting,
   request_coalescing: request_coalescing
 
+# Configure URL settings for production deployment
+# Set HOST for the application URL (defaults to localhost)
+# Set SCHEME for the application URL (defaults to https in prod, http otherwise)
+host = System.get_env("HOST") || "localhost"
+scheme = System.get_env("SCHEME") || if(config_env() == :prod, do: "https", else: "http")
+
+url_port =
+  System.get_env("URL_PORT") || if(config_env() == :prod, do: "443", else: to_string(port))
+
+# Parse URL port
+url_port_int =
+  case Integer.parse(url_port) do
+    {port, ""} when port > 0 and port <= 65535 ->
+      port
+
+    _ ->
+      raise """
+      Invalid URL_PORT environment variable: #{inspect(url_port)}
+      URL_PORT must be a valid integer between 1 and 65535
+      """
+  end
+
+config :wanderer_kills, WandererKillsWeb.Endpoint,
+  url: [host: host, port: url_port_int, scheme: scheme]
+
 # Configure CORS/WebSocket origin checking
 # In production, set ORIGIN_HOST to your actual domain
 check_origin =

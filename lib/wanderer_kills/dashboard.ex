@@ -181,13 +181,52 @@ defmodule WandererKills.Dashboard do
   end
 
   defp get_redisq_stats(status) do
+    # Extract RedisQ metrics from the :processing section
+    total_processed = Utils.safe_get(status, [:metrics, :processing, :redisq_received], 0)
+
+    last_killmail_ago =
+      Utils.safe_get(status, [:metrics, :processing, :redisq_last_killmail_ago_seconds], nil)
+
+    processing_lag = Utils.safe_get(status, [:metrics, :processing, :processing_lag_seconds], 0)
+
+    # Calculate processing rate (received per minute)
+    processing_rate = calculate_processing_rate(total_processed)
+
+    # Format last processed time
+    last_processed = format_last_processed_time(last_killmail_ago)
+
     %{
-      total_processed: Utils.safe_get(status, [:redisq, :total_processed], 0),
-      processing_rate: Utils.safe_get(status, [:redisq, :processing_rate], 0),
-      last_processed: Utils.safe_get(status, [:redisq, :last_processed_at]),
-      queue_lag: Utils.safe_get(status, [:redisq, :queue_lag_ms], 0),
-      status:
-        if(Utils.safe_get(status, [:redisq, :total_processed], 0) > 0, do: "active", else: "idle")
+      total_processed: total_processed,
+      processing_rate: processing_rate,
+      last_processed: last_processed,
+      # Convert seconds to milliseconds
+      queue_lag: round(processing_lag * 1000),
+      status: if(total_processed > 0, do: "active", else: "idle")
     }
+  end
+
+  defp calculate_processing_rate(total_processed) do
+    # Simple rate calculation based on uptime
+    # This is a rough estimate - in production you'd want to track this over time
+    uptime_minutes = max(1, div(uptime_seconds(), 60))
+    round(total_processed / uptime_minutes)
+  end
+
+  defp format_last_processed_time(nil), do: "Never"
+
+  defp format_last_processed_time(seconds_ago) when is_number(seconds_ago) do
+    cond do
+      seconds_ago < 60 -> "#{round(seconds_ago)} seconds ago"
+      seconds_ago < 3600 -> "#{round(seconds_ago / 60)} minutes ago"
+      seconds_ago < 86_400 -> "#{round(seconds_ago / 3600)} hours ago"
+      true -> "#{round(seconds_ago / 86_400)} days ago"
+    end
+  end
+
+  defp format_last_processed_time(_), do: "Unknown"
+
+  defp uptime_seconds do
+    {uptime_ms, _} = :erlang.statistics(:wall_clock)
+    div(uptime_ms, 1000)
   end
 end
