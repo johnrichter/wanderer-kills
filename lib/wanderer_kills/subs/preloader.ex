@@ -101,7 +101,7 @@ defmodule WandererKills.Subs.Preloader do
   @spec preload_kills_for_characters([character_id()], keyword()) :: [[Killmail.t()]]
   def preload_kills_for_characters(character_ids, opts \\ []) do
     days = Keyword.get(opts, :days, 90) |> min(90) |> max(1)
-    batch_size = Keyword.get(opts, :batch_size, 50)
+    batch_size = Keyword.get(opts, :batch_size, 50) |> max(1)
 
     Logger.info("[Preloader] Starting character killmail preload",
       character_ids: character_ids,
@@ -159,7 +159,7 @@ defmodule WandererKills.Subs.Preloader do
   @spec preload_kills_for_systems([system_id()], keyword()) :: [[Killmail.t()]]
   def preload_kills_for_systems(system_ids, opts \\ []) do
     days = Keyword.get(opts, :days, 90) |> min(90) |> max(1)
-    batch_size = Keyword.get(opts, :batch_size, 50)
+    batch_size = Keyword.get(opts, :batch_size, 50) |> max(1)
     hours = days * 24
 
     Logger.info("[Preloader] Starting system killmail preload",
@@ -169,11 +169,14 @@ defmodule WandererKills.Subs.Preloader do
     )
 
     # For systems, we can fetch more efficiently using the existing function
+    system_limit =
+      Application.get_env(:wanderer_kills, :preloader)[:system_historical_limit] || 1000
+
     all_killmails =
       system_ids
       |> Enum.flat_map(fn system_id ->
-        # Use higher limit for historical data
-        preload_kills_for_system(system_id, 1000, hours)
+        # Use configurable limit for historical data
+        preload_kills_for_system(system_id, system_limit, hours)
       end)
       |> Enum.uniq_by(& &1.killmail_id)
       |> Enum.sort_by(& &1.kill_time, {:desc, DateTime})
@@ -230,7 +233,12 @@ defmodule WandererKills.Subs.Preloader do
 
   defp fetch_character_kills_smart(character_id, _past_seconds) do
     # For now, just use ZkbClient directly for character killmails
-    # TODO: Add smart rate limiting support for character endpoints
+    # TODO: Implement smart rate limiting for character endpoints
+    #   - Similar to SmartRateLimiter.request_system_killmails/3
+    #   - Support character-specific rate limiting to prevent API exhaustion
+    #   - Integrate with RequestCoalescer for deduplication
+    #   - Consider character-specific circuit breakers
+    #   - Tracking issue: Character rate limiting implementation needed
     ZkbClient.get_character_killmails(character_id)
   end
 

@@ -13,10 +13,10 @@ defmodule WandererKillsWeb.EnhancedKillStreamController do
   use WandererKillsWeb, :controller
   use OpenApiSpex.ControllerSpecs
 
-  alias WandererKills.SSE.{FilterParser, FilterHandler, EventFormatter}
-  alias WandererKills.Subs.Preloader
-  alias WandererKills.Core.Support.{Error, PubSubTopics}
   alias Phoenix.PubSub
+  alias WandererKills.Core.Support.{Error, PubSubTopics}
+  alias WandererKills.SSE.{EventFormatter, FilterHandler, FilterParser}
+  alias WandererKills.Subs.Preloader
 
   require Logger
 
@@ -85,21 +85,7 @@ defmodule WandererKillsWeb.EnhancedKillStreamController do
   def stream(conn, params) do
     case FilterParser.parse(params) do
       {:ok, filters} ->
-        # Set up SSE headers
-        conn =
-          conn
-          |> put_resp_header("content-type", "text/event-stream")
-          |> put_resp_header("cache-control", "no-cache")
-          |> put_resp_header("x-accel-buffering", "no")
-          |> send_chunked(200)
-
-        # Start the SSE stream handler in a separate process
-        Task.start_link(fn ->
-          handle_sse_connection(conn, filters)
-        end)
-
-        # Return the conn (though the connection is now owned by the task)
-        conn
+        start_sse_stream(conn, filters, params)
 
       {:error, %Error{} = error} ->
         Logger.warning("Invalid SSE parameters", error: error, params: params)
@@ -110,7 +96,47 @@ defmodule WandererKillsWeb.EnhancedKillStreamController do
     end
   end
 
+  defp start_sse_stream(conn, filters, params) do
+    case check_connection_limits() do
+      :ok ->
+        setup_and_start_sse(conn, filters)
+
+      {:error, :connection_limit_reached} ->
+        Logger.warning("SSE connection limit reached", params: params)
+
+        conn
+        |> put_status(503)
+        |> json(%{
+          error: %{
+            type: "connection_limit_reached",
+            message: "Too many active SSE connections"
+          }
+        })
+    end
+  end
+
+  defp setup_and_start_sse(conn, filters) do
+    # Set up SSE headers
+    conn =
+      conn
+      |> put_resp_header("content-type", "text/event-stream")
+      |> put_resp_header("cache-control", "no-cache")
+      |> put_resp_header("x-accel-buffering", "no")
+      |> send_chunked(200)
+
+    # Start the SSE stream handler in a separate process
+    Task.start_link(fn ->
+      handle_sse_connection(conn, filters)
+    end)
+
+    # Return the conn (though the connection is now owned by the task)
+    conn
+  end
+
   defp handle_sse_connection(conn, filters) do
+    # Track the connection start
+    connection_id = track_connection_start()
+
     # Send connected event
     send_sse_event(conn, EventFormatter.connected_event(filters))
 
@@ -120,7 +146,8 @@ defmodule WandererKillsWeb.EnhancedKillStreamController do
       filters: filters,
       mode: :historical,
       historical_count: 0,
-      topics: []
+      topics: [],
+      connection_id: connection_id
     }
 
     # Handle historical preload if requested
@@ -291,7 +318,56 @@ defmodule WandererKillsWeb.EnhancedKillStreamController do
     "event: #{event_type}\ndata: #{data}\n\n"
   end
 
+  # Connection limit enforcement
+  defp check_connection_limits do
+    max_connections = Application.get_env(:wanderer_kills, :sse)[:max_connections] || 100
+    current_connections = get_active_sse_connections()
+
+    if current_connections >= max_connections do
+      {:error, :connection_limit_reached}
+    else
+      :ok
+    end
+  end
+
+  defp get_active_sse_connections do
+    case :ets.whereis(:sse_connections) do
+      :undefined ->
+        # Create table if it doesn't exist
+        :ets.new(:sse_connections, [:set, :public, :named_table])
+        0
+
+      _tid ->
+        :ets.info(:sse_connections, :size) || 0
+    end
+  end
+
+  defp track_connection_start do
+    connection_id = make_ref()
+
+    case :ets.whereis(:sse_connections) do
+      :undefined ->
+        :ets.new(:sse_connections, [:set, :public, :named_table])
+
+      _tid ->
+        :ok
+    end
+
+    :ets.insert(:sse_connections, {connection_id, :active})
+    connection_id
+  end
+
+  defp track_connection_stop(connection_id) do
+    case :ets.whereis(:sse_connections) do
+      :undefined -> :ok
+      _tid -> :ets.delete(:sse_connections, connection_id)
+    end
+  end
+
   defp cleanup(state) do
+    # Track connection stop
+    track_connection_stop(state.connection_id)
+
     # Unsubscribe from all topics
     Enum.each(state.topics, fn topic ->
       PubSub.unsubscribe(WandererKills.PubSub, topic)

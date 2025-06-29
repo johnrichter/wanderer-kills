@@ -331,6 +331,7 @@ eventSource.addEventListener('killmail', (e) => {
 - **NEW: Historical data preloading (up to 90 days)**
 - **NEW: Server-side filtering for bandwidth efficiency**
 - **NEW: Clear transition signals between historical and real-time modes**
+- **NEW: Configurable connection limits (max_connections, max_connections_per_ip)**
 
 ### Webhook Subscriptions
 **HTTP callback-based notifications**
@@ -508,6 +509,19 @@ config :wanderer_kills,
     enable_event_streaming: true,
     gc_interval_ms: 60_000,
     max_events_per_system: 10_000
+  ],
+  
+  # SSE connection limits
+  sse: [
+    max_connections: 100,
+    max_connections_per_ip: 10,
+    heartbeat_interval: 30_000,
+    connection_timeout: 300_000
+  ],
+  
+  # Preloader configuration
+  preloader: [
+    system_historical_limit: 1000
   ],
   
   # Monitoring intervals

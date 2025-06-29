@@ -96,6 +96,11 @@ defmodule WandererKills.SSE.FilterParserTest do
       assert filters.preload_days == 90
     end
 
+    test "handles preload_days exactly at boundary (90)" do
+      assert {:ok, filters} = FilterParser.parse(%{"preload_days" => "90"})
+      assert filters.preload_days == 90
+    end
+
     test "returns error for negative preload_days" do
       assert {:error, %Error{type: :invalid_format, message: message}} =
                FilterParser.parse(%{"preload_days" => "-5"})
