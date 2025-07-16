@@ -202,7 +202,7 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamerTest do
       GenServer.stop(pid)
     end
 
-    test "handles invalid date gracefully" do
+    test "handles invalid date by raising error" do
       config = %{
         enabled: true,
         start_date: "invalid_date",
@@ -213,13 +213,9 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamerTest do
 
       Application.put_env(:wanderer_kills, :historical_streaming, config)
 
-      {:ok, pid} = HistoricalStreamer.start_link([])
-
-      # Should fall back to today's date
-      status = HistoricalStreamer.status()
-      assert status.current_date == Date.utc_today()
-
-      GenServer.stop(pid)
+      # Should raise an error on invalid date format
+      Process.flag(:trap_exit, true)
+      assert {:error, _} = HistoricalStreamer.start_link([])
     end
   end
 

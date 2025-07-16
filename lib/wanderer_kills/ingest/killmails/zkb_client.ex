@@ -759,6 +759,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
 
   # Helper function to get type information for logging
   @dialyzer {:nowarn_function, typeof: 1}
+  defp typeof(term) when is_map(term), do: "map"
   defp typeof(term) when is_atom(term), do: "atom"
   defp typeof(term) when is_binary(term), do: "string"
   defp typeof(term) when is_list(term), do: "list"

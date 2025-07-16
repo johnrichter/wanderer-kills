@@ -320,9 +320,20 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamer do
              {:ok, date} <- Date.new(year, month, day) do
           date
         else
-          _ -> Date.utc_today()
+          _ ->
+            Logger.error("Invalid date format for historical streaming",
+              date_string: date_string,
+              expected_format: "YYYYMMDD or YYYY-MM-DD"
+            )
+
+            raise ArgumentError,
+                  "Invalid date format: #{date_string}. Expected YYYYMMDD or YYYY-MM-DD"
         end
     end
+  end
+
+  defp parse_date(_invalid_input) do
+    raise ArgumentError, "Date must be a string in YYYYMMDD or YYYY-MM-DD format"
   end
 
   defp fetch_daily_kills(date) do

@@ -226,7 +226,13 @@ jobs:
           echo "| Check | Status |" >> $GITHUB_STEP_SUMMARY
           echo "|-------|--------|" >> $GITHUB_STEP_SUMMARY
           echo "| Credo | ${{ steps.credo.outputs.credo_status == 'passing' && '✅ Passing (0 issues)' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Dialyzer | ${{ steps.dialyzer.outputs.dialyzer_status == 'passing' && '✅ Passing (0 warnings)' || (steps.dialyzer.outputs.dialyzer_status == 'warnings' && '⚠️ Warnings found' || '❌ Failed') }} |" >> $GITHUB_STEP_SUMMARY
+          if [ "${{ steps.dialyzer.outputs.dialyzer_status }}" = "passing" ]; then
+            echo "| Dialyzer | ✅ Passing (0 warnings) |" >> $GITHUB_STEP_SUMMARY
+          elif [ "${{ steps.dialyzer.outputs.dialyzer_status }}" = "warnings" ]; then
+            echo "| Dialyzer | ⚠️ Warnings found |" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "| Dialyzer | ❌ Failed |" >> $GITHUB_STEP_SUMMARY
+          fi
           echo "| Tests | ${{ steps.tests.outputs.tests_status == 'passing' && '✅ All passing' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
           if [ "${{ steps.coverage.outputs.coverage }}" != "unknown" ]; then
             echo "| Coverage | ✅ ${{ steps.coverage.outputs.coverage }}% |" >> $GITHUB_STEP_SUMMARY

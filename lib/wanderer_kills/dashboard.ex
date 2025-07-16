@@ -393,73 +393,105 @@ defmodule WandererKills.Dashboard do
     config = Application.get_env(:wanderer_kills, :historical_streaming, %{})
 
     if Map.get(config, :enabled, false) do
-      try do
-        case GenServer.whereis(WandererKills.Ingest.Historical.HistoricalStreamer) do
-          nil ->
-            %{
-              enabled: true,
-              running: false,
-              status: "Not started",
-              progress: 0.0,
-              current_date: nil,
-              processed_count: 0,
-              failed_count: 0,
-              queue_size: 0
-            }
-
-          pid when is_pid(pid) ->
-            case WandererKills.Ingest.Historical.HistoricalStreamer.status() do
-              %{} = status ->
-                %{
-                  enabled: true,
-                  running: true,
-                  status: if(status.paused, do: "Paused", else: "Running"),
-                  progress: status.progress_percentage,
-                  current_date: status.current_date,
-                  processed_count: status.processed_count,
-                  failed_count: status.failed_count,
-                  queue_size: status.queue_size,
-                  start_date: Map.get(config, :start_date, "unknown"),
-                  end_date: status.end_date
-                }
-
-              _ ->
-                %{
-                  enabled: true,
-                  running: false,
-                  status: "Error getting status",
-                  progress: 0.0,
-                  current_date: nil,
-                  processed_count: 0,
-                  failed_count: 0,
-                  queue_size: 0
-                }
-            end
-        end
-      rescue
-        _ ->
-          %{
-            enabled: true,
-            running: false,
-            status: "Error",
-            progress: 0.0,
-            current_date: nil,
-            processed_count: 0,
-            failed_count: 0,
-            queue_size: 0
-          }
-      end
+      get_enabled_streaming_stats(config)
     else
-      %{
-        enabled: false,
-        running: false,
-        status: "Disabled",
-        progress: 0.0,
-        current_date: nil,
-        processed_count: 0,
-        failed_count: 0,
-        queue_size: 0
-      }
+      format_disabled_streaming_stats()
     end
+  end
+
+  defp get_enabled_streaming_stats(config) do
+    case safely_get_streaming_status() do
+      {:ok, status} ->
+        format_running_streaming_stats(status, config)
+
+      {:error, :not_started} ->
+        format_not_started_streaming_stats()
+
+      {:error, :process_exited} ->
+        format_error_streaming_stats("Process exited")
+
+      {:error, _reason} ->
+        format_error_streaming_stats("Error getting status")
+    end
+  end
+
+  defp safely_get_streaming_status do
+    streamer_module = WandererKills.Ingest.Historical.HistoricalStreamer
+
+    case GenServer.whereis(streamer_module) do
+      nil ->
+        {:error, :not_started}
+
+      pid when is_pid(pid) ->
+        try do
+          case streamer_module.status() do
+            %{} = status -> {:ok, status}
+            _ -> {:error, :invalid_status}
+          end
+        catch
+          :exit, {:noproc, _} ->
+            {:error, :process_exited}
+
+          :exit, reason ->
+            {:error, {:exit, reason}}
+
+          _, _ ->
+            {:error, :unknown_error}
+        end
+    end
+  end
+
+  defp format_running_streaming_stats(status, config) do
+    %{
+      enabled: true,
+      running: true,
+      status: if(status.paused, do: "Paused", else: "Running"),
+      progress: status.progress_percentage,
+      current_date: status.current_date,
+      processed_count: status.processed_count,
+      failed_count: status.failed_count,
+      queue_size: status.queue_size,
+      start_date: Map.get(config, :start_date, "unknown"),
+      end_date: status.end_date
+    }
+  end
+
+  defp format_not_started_streaming_stats do
+    %{
+      enabled: true,
+      running: false,
+      status: "Not started",
+      progress: 0.0,
+      current_date: nil,
+      processed_count: 0,
+      failed_count: 0,
+      queue_size: 0
+    }
+  end
+
+  defp format_error_streaming_stats(error_message) do
+    %{
+      enabled: true,
+      running: false,
+      status: error_message,
+      progress: 0.0,
+      current_date: nil,
+      processed_count: 0,
+      failed_count: 0,
+      queue_size: 0
+    }
+  end
+
+  defp format_disabled_streaming_stats do
+    %{
+      enabled: false,
+      running: false,
+      status: "Disabled",
+      progress: 0.0,
+      current_date: nil,
+      processed_count: 0,
+      failed_count: 0,
+      queue_size: 0
+    }
   end
 end
