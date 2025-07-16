@@ -104,6 +104,9 @@ defmodule WandererKills.Dashboard do
       # Get RedisQ processing statistics
       redisq_stats = get_redisq_stats(status)
 
+      # Get historical streaming statistics
+      historical_stats = get_historical_streaming_stats()
+
       data = %{
         status: status,
         health: health,
@@ -111,7 +114,8 @@ defmodule WandererKills.Dashboard do
         uptime: uptime,
         version: version,
         ets_stats: ets_stats,
-        redisq_stats: redisq_stats
+        redisq_stats: redisq_stats,
+        historical_stats: historical_stats
       }
 
       {:ok, data}
@@ -375,5 +379,87 @@ defmodule WandererKills.Dashboard do
   defp uptime_seconds do
     {uptime_ms, _} = :erlang.statistics(:wall_clock)
     div(uptime_ms, 1000)
+  end
+
+  # Gets historical streaming statistics from the HistoricalStreamer process.
+  # 
+  # Returns statistics about the current historical streaming progress including:
+  # - Current date being processed
+  # - Total processed count
+  # - Failed count
+  # - Progress percentage
+  # - Current status (running/paused)
+  defp get_historical_streaming_stats do
+    config = Application.get_env(:wanderer_kills, :historical_streaming, %{})
+
+    if Map.get(config, :enabled, false) do
+      try do
+        case GenServer.whereis(WandererKills.Ingest.Historical.HistoricalStreamer) do
+          nil ->
+            %{
+              enabled: true,
+              running: false,
+              status: "Not started",
+              progress: 0.0,
+              current_date: nil,
+              processed_count: 0,
+              failed_count: 0,
+              queue_size: 0
+            }
+
+          pid when is_pid(pid) ->
+            case WandererKills.Ingest.Historical.HistoricalStreamer.status() do
+              %{} = status ->
+                %{
+                  enabled: true,
+                  running: true,
+                  status: if(status.paused, do: "Paused", else: "Running"),
+                  progress: status.progress_percentage,
+                  current_date: status.current_date,
+                  processed_count: status.processed_count,
+                  failed_count: status.failed_count,
+                  queue_size: status.queue_size,
+                  start_date: Map.get(config, :start_date, "unknown"),
+                  end_date: status.end_date
+                }
+
+              _ ->
+                %{
+                  enabled: true,
+                  running: false,
+                  status: "Error getting status",
+                  progress: 0.0,
+                  current_date: nil,
+                  processed_count: 0,
+                  failed_count: 0,
+                  queue_size: 0
+                }
+            end
+        end
+      rescue
+        _ ->
+          %{
+            enabled: true,
+            running: false,
+            status: "Error",
+            progress: 0.0,
+            current_date: nil,
+            processed_count: 0,
+            failed_count: 0,
+            queue_size: 0
+          }
+      end
+    else
+      %{
+        enabled: false,
+        running: false,
+        status: "Disabled",
+        progress: 0.0,
+        current_date: nil,
+        processed_count: 0,
+        failed_count: 0,
+        queue_size: 0
+      }
+    end
   end
 end

@@ -28,6 +28,12 @@ defmodule WandererKills.Ingest.Killmails.ZkbClientBehaviour do
   """
   @callback fetch_system_killmails_paginated(integer(), keyword(), (list() -> any())) ::
               {:ok, non_neg_integer()} | {:error, term()}
+
+  @doc """
+  Fetches historical killmail IDs for a specific date from zKillboard.
+  Date should be in YYYYMMDD format.
+  """
+  @callback fetch_history(String.t()) :: {:ok, map()} | {:error, term()}
 end
 
 defmodule WandererKills.Ingest.Killmails.ZkbClient do
@@ -672,5 +678,101 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
           count: length(killmails)
         })
     end
+  end
+
+  @doc """
+  Fetches historical killmail IDs for a specific date from zKillboard.
+  Date should be in YYYYMMDD format (e.g., "20240101").
+  Returns {:ok, map} where map contains killmail_id => hash pairs.
+  """
+  @spec fetch_history(String.t()) :: {:ok, map()} | {:error, term()}
+  def fetch_history(date) when is_binary(date) do
+    Logger.debug("Fetching historical kills from ZKB",
+      date: date,
+      operation: :fetch_history,
+      step: :start
+    )
+
+    Telemetry.fetch_system_start(date, nil, :zkb)
+
+    case RateLimiter.check_rate_limit(:zkillboard) do
+      :ok ->
+        fetch_history_with_rate_limit(date)
+
+      {:error, reason} ->
+        Logger.warning("Rate limit exceeded for zkillboard history",
+          date: date,
+          operation: :fetch_history,
+          error: reason
+        )
+
+        Telemetry.fetch_system_error(date, reason, :zkb)
+        {:error, reason}
+    end
+  end
+
+  def fetch_history(invalid_date) do
+    {:error,
+     Error.validation_error(:invalid_format, "Invalid date format: #{inspect(invalid_date)}")}
+  end
+
+  defp fetch_history_with_rate_limit(date) do
+    url = "#{@zkb_base_url}/history/#{date}.json"
+
+    Logger.debug("Making HTTP request to zkillboard history API",
+      url: url,
+      date: date
+    )
+
+    case Client.get_with_rate_limit(url, timeout: @zkb_timeout_ms) do
+      {:ok, response} ->
+        handle_history_response(response, date)
+
+      {:error, reason} ->
+        handle_history_error(reason, date)
+    end
+  end
+
+  defp handle_history_response(response, date) when is_map(response) do
+    Telemetry.fetch_system_complete(date, :success)
+
+    Logger.debug("Successfully fetched historical kills",
+      date: date,
+      count: map_size(response)
+    )
+
+    {:ok, response}
+  end
+
+  defp handle_history_response(response, date) do
+    Logger.error("Unexpected response format from zkillboard history API",
+      date: date,
+      response: response
+    )
+
+    Telemetry.fetch_system_error(date, :invalid_response, :zkb)
+    {:error, Error.http_error(:invalid_response, "Unexpected response format")}
+  end
+
+  defp handle_history_error(%Error{type: :rate_limit} = error, date) do
+    Telemetry.fetch_system_error(date, error, :zkb)
+
+    Logger.warning("Rate limit exceeded for zkillboard history",
+      date: date,
+      operation: :fetch_history,
+      error: error
+    )
+
+    {:error, error}
+  end
+
+  defp handle_history_error(reason, date) do
+    Logger.error("Failed to fetch historical kills",
+      date: date,
+      error: reason
+    )
+
+    Telemetry.fetch_system_error(date, reason, :zkb)
+    {:error, reason}
   end
 end

@@ -271,7 +271,7 @@ jobs:
 
   docker:
     name: Build and Push Docker Image
-    needs: [test, auto-tag]
+    needs: [test]
     runs-on: ubuntu-latest
     # Run on push to main (always) or on version tags
     if: |
@@ -416,12 +416,10 @@ jobs:
 
   release:
     name: Create Release
-    needs: [docker, auto-tag]
+    needs: [docker]
     runs-on: ubuntu-latest
-    # Run when auto-tag creates a new tag OR when a version tag is pushed manually
-    if: |
-      (github.ref == 'refs/heads/main' && needs.auto-tag.outputs.new_tag_created == 'true') ||
-      (startsWith(github.ref, 'refs/tags/v'))
+    # Run when a version tag is pushed
+    if: startsWith(github.ref, 'refs/tags/v')
 
     permissions:
       contents: write
@@ -434,13 +432,8 @@ jobs:
       - name: Get version from tag
         id: get_version
         run: |
-          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            # We're running on a tag
-            VERSION="${GITHUB_REF#refs/tags/}"
-          else
-            # We're running because auto-tag created a new tag
-            VERSION="${{ needs.auto-tag.outputs.tag }}"
-          fi
+          # We're running on a tag
+          VERSION="${GITHUB_REF#refs/tags/}"
           echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
           echo "Creating release for version: $VERSION"
 
@@ -551,9 +544,72 @@ jobs:
           fi
           echo "TAG=$TAG" >> $GITHUB_OUTPUT
 
+  release-auto:
+    name: Create Release from Auto-Tag
+    needs: [docker, auto-tag]
+    runs-on: ubuntu-latest
+    # Run when auto-tag creates a new tag on main branch
+    if: |
+      github.ref == 'refs/heads/main' && 
+      needs.auto-tag.outputs.new_tag_created == 'true'
+
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Get version from auto-tag
+        id: get_version
+        run: |
+          VERSION="${{ needs.auto-tag.outputs.tag }}"
+          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+          echo "Creating release for version: $VERSION"
+
+      - name: Generate release notes
+        id: release_notes
+        run: |
+          # Get the previous tag
+          PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
+
+          echo "Current tag: ${{ needs.auto-tag.outputs.tag }}"
+          echo "Previous tag: ${PREV_TAG:-none}"
+
+          # Generate changelog between tags
+          if [ -z "$PREV_TAG" ]; then
+            echo "CHANGELOG=Initial release" >> $GITHUB_OUTPUT
+          else
+            CHANGELOG=$(git log --pretty=format:"- %s (%h)" $PREV_TAG..HEAD)
+            echo "CHANGELOG<<EOF" >> $GITHUB_OUTPUT
+            echo "$CHANGELOG" >> $GITHUB_OUTPUT
+            echo "EOF" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Release ${{ steps.get_version.outputs.VERSION }}
+          tag_name: ${{ steps.get_version.outputs.VERSION }}
+          body: |
+            ## Changes in this release
+
+            ${{ steps.release_notes.outputs.CHANGELOG }}
+
+            ## Docker Image
+
+            ```bash
+            docker pull guarzo/wanderer-kills:${{ steps.get_version.outputs.VERSION }}
+            ```
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   deploy:
     name: Deploy to Server
-    needs: [test, docker]
+    needs: [docker]
     runs-on: ubuntu-latest
     # Deploy on push to main branch (uses latest tag)
     if: github.ref == 'refs/heads/main'

@@ -43,6 +43,22 @@ config :wanderer_kills, :features,
   smart_rate_limiting: smart_rate_limiting,
   request_coalescing: request_coalescing
 
+# Configure historical streaming from environment variables
+historical_streaming_enabled = System.get_env("HISTORICAL_STREAMING_ENABLED", "false") == "true"
+historical_start_date = System.get_env("HISTORICAL_START_DATE", "20240101")
+historical_daily_limit = System.get_env("HISTORICAL_DAILY_LIMIT", "5000") |> String.to_integer()
+historical_batch_size = System.get_env("HISTORICAL_BATCH_SIZE", "50") |> String.to_integer()
+
+historical_batch_interval_ms =
+  System.get_env("HISTORICAL_BATCH_INTERVAL_MS", "10000") |> String.to_integer()
+
+config :wanderer_kills, :historical_streaming,
+  enabled: historical_streaming_enabled,
+  start_date: historical_start_date,
+  daily_limit: historical_daily_limit,
+  batch_size: historical_batch_size,
+  batch_interval_ms: historical_batch_interval_ms
+
 # Configure URL settings for production deployment
 # Set HOST for the application URL (defaults to localhost)
 # Set SCHEME for the application URL (defaults to https in prod, http otherwise)
