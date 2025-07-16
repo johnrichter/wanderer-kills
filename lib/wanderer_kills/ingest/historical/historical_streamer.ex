@@ -21,7 +21,8 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamer do
           failed_count: non_neg_integer(),
           paused: boolean(),
           batch_timer: reference() | nil,
-          config: map()
+          config: map(),
+          retry_count: non_neg_integer()
         }
 
   # Default configuration
@@ -83,7 +84,8 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamer do
         failed_count: 0,
         paused: false,
         batch_timer: nil,
-        config: Map.merge(@default_config, config)
+        config: Map.merge(@default_config, config),
+        retry_count: 0
       }
 
       # Start processing after a short delay
@@ -189,8 +191,8 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamer do
         kill_list
       end
 
-    # Update state with new queue
-    state = %{state | daily_queue: kill_list}
+    # Update state with new queue and reset retry count on success
+    state = %{state | daily_queue: kill_list, retry_count: 0}
 
     # Schedule first batch
     timer = schedule_next_batch(0)
@@ -200,15 +202,36 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamer do
 
   @impl true
   def handle_info({:task_result, {:error, reason}}, state) do
+    new_retry_count = state.retry_count + 1
+    max_retries = state.config.max_retries
+
     Logger.error("Failed to fetch daily kills",
       date: state.current_date,
-      error: reason
+      error: reason,
+      retry_count: new_retry_count,
+      max_retries: max_retries
     )
 
-    # Move to next day after delay
-    Process.send_after(self(), :advance_date, state.config.retry_delay_ms)
+    if new_retry_count >= max_retries do
+      # Exceeded max retries, move to next day
+      Logger.warning("Max retries exceeded, advancing to next day",
+        date: state.current_date,
+        retries: new_retry_count
+      )
 
-    {:noreply, state}
+      Process.send_after(self(), :advance_date, state.config.retry_delay_ms)
+      {:noreply, %{state | retry_count: 0}}
+    else
+      # Retry after delay
+      Logger.info("Retrying daily fetch after delay",
+        date: state.current_date,
+        retry_count: new_retry_count,
+        delay_ms: state.config.retry_delay_ms
+      )
+
+      Process.send_after(self(), :start_daily_fetch, state.config.retry_delay_ms)
+      {:noreply, %{state | retry_count: new_retry_count}}
+    end
   end
 
   @impl true
@@ -289,7 +312,8 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamer do
     # Start fetching next day
     Process.send_after(self(), :start_daily_fetch, 100)
 
-    {:noreply, %{state | current_date: next_date}}
+    # Reset retry count when advancing to a new date
+    {:noreply, %{state | current_date: next_date, retry_count: 0}}
   end
 
   # Private functions
