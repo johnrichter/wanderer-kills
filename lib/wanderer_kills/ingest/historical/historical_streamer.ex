@@ -16,6 +16,7 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamer do
   @type state :: %{
           current_date: Date.t(),
           end_date: Date.t(),
+          start_date: Date.t(),
           daily_queue: list({integer(), String.t()}),
           processed_count: non_neg_integer(),
           failed_count: non_neg_integer(),
@@ -76,9 +77,12 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamer do
     if config[:enabled] do
       Logger.info("Starting historical streamer", config: config)
 
+      start_date = parse_date(config[:start_date])
+
       state = %{
-        current_date: parse_date(config[:start_date]),
+        current_date: start_date,
         end_date: Date.utc_today(),
+        start_date: start_date,
         daily_queue: [],
         processed_count: 0,
         failed_count: 0,
@@ -326,7 +330,9 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamer do
       start_date: Map.get(base_config, :start_date, "20240101"),
       daily_limit: Map.get(base_config, :daily_limit, 5000),
       batch_size: Map.get(base_config, :batch_size, 50),
-      batch_interval_ms: Map.get(base_config, :batch_interval_ms, 10_000)
+      batch_interval_ms: Map.get(base_config, :batch_interval_ms, 10_000),
+      max_retries: Map.get(base_config, :max_retries, 3),
+      retry_delay_ms: Map.get(base_config, :retry_delay_ms, 5_000)
     }
   end
 
@@ -436,9 +442,8 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamer do
   end
 
   defp calculate_progress(state) do
-    start_date = parse_date(state.config[:start_date])
-    total_days = Date.diff(state.end_date, start_date)
-    elapsed_days = Date.diff(state.current_date, start_date)
+    total_days = Date.diff(state.end_date, state.start_date)
+    elapsed_days = Date.diff(state.current_date, state.start_date)
 
     if total_days > 0 do
       Float.round(elapsed_days / total_days * 100, 2)
