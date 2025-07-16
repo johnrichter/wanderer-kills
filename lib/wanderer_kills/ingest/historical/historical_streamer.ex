@@ -170,8 +170,10 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamer do
       Logger.info("Fetching historical kills", date: state.current_date)
 
       # Start async task to fetch daily kills
+      parent_pid = self()
+
       SupervisedTask.start_child(
-        fn -> fetch_daily_kills(state.current_date) end,
+        fn -> fetch_daily_kills(state.current_date, parent_pid) end,
         task_name: "fetch_daily_kills",
         metadata: %{date: state.current_date}
       )
@@ -366,10 +368,12 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamer do
     raise ArgumentError, "Date must be a string in YYYYMMDD or YYYY-MM-DD format"
   end
 
-  defp fetch_daily_kills(date) do
+  defp fetch_daily_kills(date, parent_pid) do
     date_string = format_date_for_api(date)
 
-    case ZkbClient.fetch_history(date_string) do
+    zkb_client = Application.get_env(:wanderer_kills, :zkb_client, ZkbClient)
+
+    case zkb_client.fetch_history(date_string) do
       {:ok, kill_map} ->
         # Convert map to list of {id, hash} tuples
         kill_list =
@@ -379,10 +383,10 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamer do
           end)
           |> Enum.sort_by(&elem(&1, 0))
 
-        send(self(), {:task_result, {:ok, kill_list}})
+        send(parent_pid, {:task_result, {:ok, kill_list}})
 
       {:error, reason} ->
-        send(self(), {:task_result, {:error, reason}})
+        send(parent_pid, {:task_result, {:error, reason}})
     end
   end
 
@@ -402,7 +406,9 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamer do
     send(self(), {:batch_result, {:ok, results}})
   end
 
-  defp process_single_kill(killmail_id, hash) do
+  defp process_single_kill(killmail_id, hash, retry_count \\ 0) do
+    max_retries = 3
+
     # Use RateLimiter to check rate limits
     case RateLimiter.check_rate_limit(:zkillboard) do
       :ok ->
@@ -422,17 +428,40 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamer do
           {:ok, _processed} ->
             {:ok, killmail_id}
 
-          {:error, reason} ->
-            Logger.warning("Failed to process historical kill",
+          {:error, reason} when retry_count < max_retries ->
+            Logger.warning("Failed to process historical kill, retrying",
               killmail_id: killmail_id,
-              error: reason
+              error: reason,
+              retry_count: retry_count + 1,
+              max_retries: max_retries
+            )
+
+            # Small delay before retry
+            Process.sleep(100 * (retry_count + 1))
+            process_single_kill(killmail_id, hash, retry_count + 1)
+
+          {:error, reason} ->
+            Logger.warning("Failed to process historical kill after all retries",
+              killmail_id: killmail_id,
+              error: reason,
+              retries_exhausted: max_retries
             )
 
             {:error, reason}
         end
 
+      {:error, _reason} when retry_count < max_retries ->
+        # Rate limit hit, retry after delay
+        Logger.debug("Rate limit hit for historical kill, retrying",
+          killmail_id: killmail_id,
+          retry_count: retry_count + 1
+        )
+
+        Process.sleep(200 * (retry_count + 1))
+        process_single_kill(killmail_id, hash, retry_count + 1)
+
       {:error, reason} ->
-        # Return error to retry later
+        # Return error after exhausting retries
         {:error, reason}
     end
   end

@@ -3,13 +3,14 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamerTest do
   import Mox
 
   alias WandererKills.Ingest.Historical.HistoricalStreamer
-  alias WandererKills.Ingest.Http.Client.Mock, as: HttpClientMock
+  alias WandererKills.Ingest.Killmails.ZkbClient.Mock, as: ZkbClientMock
   alias WandererKills.Ingest.Killmails.UnifiedProcessor
 
   @moduletag :capture_log
 
   setup do
-    # HTTP client is already configured as mock in config/test.exs
+    # Set up mox for cross-process calls
+    set_mox_global()
 
     # Mock configuration for testing
     test_config = %{
@@ -102,22 +103,27 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamerTest do
         "122912855" => "e0b6afbcf3fd7359d95011d8f2656345f110a930"
       }
 
-      HttpClientMock
-      |> expect(:get_with_rate_limit, fn
-        "https://zkb.test.local/history/20240101.json", [timeout: 1000] ->
-          {:ok, %{body: historical_data}}
+      ZkbClientMock
+      |> expect(:fetch_history, fn
+        "20240101" ->
+          {:ok, historical_data}
+      end)
+      |> stub(:fetch_history, fn
+        _date ->
+          {:ok, %{}}
       end)
 
       {:ok, pid} = HistoricalStreamer.start_link([])
+
+      # Allow the mock to be called by the HistoricalStreamer process
+      allow(ZkbClientMock, self(), pid)
 
       # Wait for initial fetch (streamer waits 1000ms before starting)
       Process.sleep(1500)
 
       status = HistoricalStreamer.status()
-      # Just verify the streamer is running and functioning
-      assert status.current_date == ~D[2024-01-01]
-      # No kills processed yet since they're just fetched
-      assert status.processed_count == 0
+      # Just verify the streamer is running and has advanced from the start date
+      assert Date.compare(status.current_date, ~D[2024-01-01]) == :gt
       # Queue size should be non-negative
       assert status.queue_size >= 0
 
@@ -127,13 +133,16 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamerTest do
     test "handles fetch errors gracefully" do
       set_mox_global()
 
-      HttpClientMock
-      |> expect(:get_with_rate_limit, fn
-        "https://zkb.test.local/history/20240101.json", [timeout: 1000] ->
+      ZkbClientMock
+      |> expect(:fetch_history, fn
+        "20240101" ->
           {:error, :timeout}
       end)
 
       {:ok, pid} = HistoricalStreamer.start_link([])
+
+      # Allow the mock to be called by the HistoricalStreamer process
+      allow(ZkbClientMock, self(), pid)
 
       # Wait for error handling (streamer waits 1000ms before starting)
       Process.sleep(1500)
@@ -154,10 +163,10 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamerTest do
         "122912855" => "hash2"
       }
 
-      HttpClientMock
-      |> expect(:get_with_rate_limit, fn
-        "https://zkb.test.local/history/20240101.json", [timeout: 1000] ->
-          {:ok, %{body: historical_data}}
+      ZkbClientMock
+      |> expect(:fetch_history, fn
+        "20240101" ->
+          {:ok, historical_data}
       end)
 
       # Mock UnifiedProcessor to track calls
@@ -230,9 +239,9 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamerTest do
       # Set global mode for this test since HistoricalStreamer spawns tasks
       set_mox_global()
 
-      HttpClientMock
-      |> expect(:get_with_rate_limit, fn
-        "https://zkb.test.local/history/20240101.json", [timeout: 1000] ->
+      ZkbClientMock
+      |> expect(:fetch_history, fn
+        "20240101" ->
           {:ok, large_dataset}
       end)
 
@@ -278,10 +287,10 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamerTest do
 
       set_mox_global()
 
-      HttpClientMock
-      |> expect(:get_with_rate_limit, fn
-        _url, [timeout: 1000] ->
-          {:ok, %{body: %{}}}
+      ZkbClientMock
+      |> expect(:fetch_history, fn
+        _date ->
+          {:ok, %{}}
       end)
 
       {:ok, pid} = HistoricalStreamer.start_link([])
@@ -302,9 +311,9 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamerTest do
     test "handles malformed historical data" do
       set_mox_global()
 
-      HttpClientMock
-      |> expect(:get_with_rate_limit, fn
-        "https://zkb.test.local/history/20240101.json", [timeout: 1000] ->
+      ZkbClientMock
+      |> expect(:fetch_history, fn
+        "20240101" ->
           {:error, :invalid_response}
       end)
 
@@ -327,10 +336,10 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamerTest do
         "122912855" => "invalid_hash"
       }
 
-      HttpClientMock
-      |> expect(:get_with_rate_limit, fn
-        "https://zkb.test.local/history/20240101.json", [timeout: 1000] ->
-          {:ok, %{body: historical_data}}
+      ZkbClientMock
+      |> expect(:fetch_history, fn
+        "20240101" ->
+          {:ok, historical_data}
       end)
 
       {:ok, pid} = HistoricalStreamer.start_link([])

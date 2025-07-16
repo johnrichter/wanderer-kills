@@ -56,6 +56,11 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
   alias WandererKills.Ingest.Http.Param
   alias WandererKills.Ingest.RateLimiter
 
+  # Get the configured HTTP client implementation
+  defp http_client do
+    Application.get_env(:wanderer_kills, :http_client, Client)
+  end
+
   # Compile-time configuration
   @zkb_timeout_ms Application.compile_env(:wanderer_kills, [:zkb, :request_timeout_ms], 15_000)
   @zkb_base_url Application.compile_env(
@@ -95,7 +100,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
 
     # Check rate limit before making request
     with :ok <- RateLimiter.check_rate_limit(:zkillboard),
-         {:ok, response} <- Client.request_with_telemetry(url, :zkb, request_opts),
+         {:ok, response} <- http_client().get_with_rate_limit(url, request_opts),
          {:ok, parsed} <- Client.parse_json_response(response) do
       handle_killmail_response(parsed, killmail_id)
     else
@@ -209,7 +214,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
 
     # Check rate limit and make request
     with :ok <- RateLimiter.check_rate_limit(:zkillboard),
-         {:ok, response} <- Client.request_with_telemetry(url, :zkb, request_opts),
+         {:ok, response} <- http_client().get_with_rate_limit(url, request_opts),
          {:ok, parsed} <- Client.parse_json_response(response) do
       handle_system_killmails_response(parsed, system_id)
     else
@@ -327,7 +332,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
 
     # Check rate limit and make request
     with :ok <- RateLimiter.check_rate_limit(:zkillboard),
-         {:ok, response} <- Client.request_with_telemetry(url, :zkb, request_opts) do
+         {:ok, response} <- http_client().get_with_rate_limit(url, request_opts) do
       Client.parse_json_response(response)
     else
       {:error, %Error{type: :rate_limit} = error} ->
@@ -360,7 +365,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
 
     request_opts = Keyword.put(request_opts, :operation, :fetch_system_killmails_esi)
 
-    case Client.request_with_telemetry(url, :zkb, request_opts) do
+    case http_client().get_with_rate_limit(url, request_opts) do
       {:ok, response} -> Client.parse_json_response(response)
       {:error, reason} -> {:error, reason}
     end
@@ -407,7 +412,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
 
     request_opts = Keyword.put(request_opts, :operation, :get_system_killmail_count)
 
-    case Client.request_with_telemetry(url, :zkb, request_opts) do
+    case http_client().get_with_rate_limit(url, request_opts) do
       {:ok, response} ->
         case Client.parse_json_response(response) do
           {:ok, data} when is_list(data) ->
@@ -504,7 +509,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
 
     request_opts = Keyword.put(request_opts, :operation, :fetch_active_systems)
 
-    case Client.request_with_telemetry(url, :zkb, request_opts) do
+    case http_client().get_with_rate_limit(url, request_opts) do
       {:ok, response} ->
         case Client.parse_json_response(response) do
           {:ok, systems} when is_list(systems) ->
@@ -726,7 +731,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
       date: date
     )
 
-    case Client.get_with_rate_limit(url, timeout: @zkb_timeout_ms) do
+    case http_client().get_with_rate_limit(url, timeout: @zkb_timeout_ms) do
       {:ok, %{body: body}} ->
         handle_history_response(body, date)
 

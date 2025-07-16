@@ -37,7 +37,7 @@ defmodule WandererKills.Ingest.Historical.BasicTest do
       assert config.start_date == "20240315"
       assert config.daily_limit == 2000
       assert config.batch_size == 100
-      assert config.batch_interval_ms == 15000
+      assert config.batch_interval_ms == 15_000
 
       # Clean up
       System.delete_env("HISTORICAL_STREAMING_ENABLED")
@@ -69,7 +69,7 @@ defmodule WandererKills.Ingest.Historical.BasicTest do
       assert config.start_date == "20240101"
       assert config.daily_limit == 5000
       assert config.batch_size == 50
-      assert config.batch_interval_ms == 10000
+      assert config.batch_interval_ms == 10_000
     end
 
     test "HistoricalStreamer date format validation" do
