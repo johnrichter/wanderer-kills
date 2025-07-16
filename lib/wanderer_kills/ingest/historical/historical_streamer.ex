@@ -374,7 +374,9 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamer do
         }
 
         # Process through unified pipeline - this will fetch full data from ESI
-        case UnifiedProcessor.process_killmail(killmail_data, :historical) do
+        # Use a very old cutoff time so historical kills are always processed
+        cutoff_time = DateTime.add(DateTime.utc_now(), -365 * 24 * 60 * 60, :second)
+        case UnifiedProcessor.process_killmail(killmail_data, cutoff_time, []) do
           {:ok, _processed} ->
             {:ok, killmail_id}
 

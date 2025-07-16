@@ -685,15 +685,13 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
   Date should be in YYYYMMDD format (e.g., "20240101").
   Returns {:ok, map} where map contains killmail_id => hash pairs.
   """
-  @spec fetch_history(String.t()) :: {:ok, map()} | {:error, term()}
+  @spec fetch_history(String.t()) :: {:ok, map()} | {:error, Error.t()}
   def fetch_history(date) when is_binary(date) do
     Logger.debug("Fetching historical kills from ZKB",
       date: date,
       operation: :fetch_history,
       step: :start
     )
-
-    Telemetry.fetch_system_start(date, nil, :zkb)
 
     case RateLimiter.check_rate_limit(:zkillboard) do
       :ok ->
@@ -706,7 +704,6 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
           error: reason
         )
 
-        Telemetry.fetch_system_error(date, reason, :zkb)
         {:error, reason}
     end
   end
@@ -734,8 +731,6 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
   end
 
   defp handle_history_response(response, date) when is_map(response) do
-    Telemetry.fetch_system_complete(date, :success)
-
     Logger.debug("Successfully fetched historical kills",
       date: date,
       count: map_size(response)
@@ -744,19 +739,28 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
     {:ok, response}
   end
 
+  # Dialyzer can't determine when this clause would be reached, but it's a defensive measure
+  # for cases where the API returns non-JSON content (e.g., error pages)
+  @dialyzer {:nowarn_function, handle_history_response: 2}
   defp handle_history_response(response, date) do
     Logger.error("Unexpected response format from zkillboard history API",
       date: date,
-      response: response
+      response: response,
+      response_type: typeof(response)
     )
 
-    Telemetry.fetch_system_error(date, :invalid_response, :zkb)
-    {:error, Error.http_error(:invalid_response, "Unexpected response format")}
+    {:error, Error.http_error(:invalid_response, "Expected map, got #{typeof(response)}")}
   end
 
-  defp handle_history_error(%Error{type: :rate_limit} = error, date) do
-    Telemetry.fetch_system_error(date, error, :zkb)
+  # Helper function to get type information for logging
+  @dialyzer {:nowarn_function, typeof: 1}
+  defp typeof(term) when is_atom(term), do: "atom"
+  defp typeof(term) when is_binary(term), do: "string"
+  defp typeof(term) when is_list(term), do: "list"
+  defp typeof(term) when is_number(term), do: "number"
+  defp typeof(_term), do: "unknown"
 
+  defp handle_history_error(%Error{type: :rate_limit} = error, date) do
     Logger.warning("Rate limit exceeded for zkillboard history",
       date: date,
       operation: :fetch_history,
@@ -772,7 +776,12 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
       error: reason
     )
 
-    Telemetry.fetch_system_error(date, reason, :zkb)
-    {:error, reason}
+    # Ensure we always return a structured Error
+    error = case reason do
+      %Error{} = err -> err
+      _ -> Error.http_error(:request_failed, "HTTP request failed: #{inspect(reason)}")
+    end
+
+    {:error, error}
   end
 end
