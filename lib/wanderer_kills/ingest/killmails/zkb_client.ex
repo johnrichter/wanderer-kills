@@ -722,8 +722,8 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
     )
 
     case Client.get_with_rate_limit(url, timeout: @zkb_timeout_ms) do
-      {:ok, response} ->
-        handle_history_response(response, date)
+      {:ok, %{body: body}} ->
+        handle_history_response(body, date)
 
       {:error, reason} ->
         handle_history_error(reason, date)
