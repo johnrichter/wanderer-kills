@@ -10,7 +10,7 @@ defmodule WandererKills.EsiCacheTest do
     Application.put_env(:wanderer_kills, :http, client: WandererKills.Ingest.Http.Client.Mock)
 
     on_exit(fn ->
-      Application.put_env(:wanderer_kills, :http, client: WandererKills.MockHttpClient)
+      Application.delete_env(:wanderer_kills, :http)
       WandererKills.TestHelpers.clear_all_caches()
     end)
   end
