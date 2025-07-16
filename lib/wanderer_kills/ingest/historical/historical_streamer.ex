@@ -412,8 +412,9 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamer do
   end
 
   defp calculate_progress(state) do
-    total_days = Date.diff(state.end_date, parse_date(state.config[:start_date]))
-    elapsed_days = Date.diff(state.current_date, parse_date(state.config[:start_date]))
+    start_date = parse_date(state.config[:start_date])
+    total_days = Date.diff(state.end_date, start_date)
+    elapsed_days = Date.diff(state.current_date, start_date)
 
     if total_days > 0 do
       Float.round(elapsed_days / total_days * 100, 2)
