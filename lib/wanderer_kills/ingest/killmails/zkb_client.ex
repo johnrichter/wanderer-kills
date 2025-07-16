@@ -777,10 +777,11 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
     )
 
     # Ensure we always return a structured Error
-    error = case reason do
-      %Error{} = err -> err
-      _ -> Error.http_error(:request_failed, "HTTP request failed: #{inspect(reason)}")
-    end
+    error =
+      case reason do
+        %Error{} = err -> err
+        _ -> Error.http_error(:request_failed, "HTTP request failed: #{inspect(reason)}")
+      end
 
     {:error, error}
   end
