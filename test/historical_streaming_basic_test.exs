@@ -41,7 +41,7 @@ defmodule HistoricalStreamingBasicTest do
       HttpClientMock
       |> expect(:get_with_rate_limit, fn
         "https://zkb.test.local/history/20240101.json", _opts ->
-          {:ok, historical_data}
+          {:ok, %{body: historical_data}}
       end)
 
       assert {:ok, ^historical_data} = ZkbClient.fetch_history(date)

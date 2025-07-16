@@ -687,24 +687,29 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
   """
   @spec fetch_history(String.t()) :: {:ok, map()} | {:error, Error.t()}
   def fetch_history(date) when is_binary(date) do
-    Logger.debug("Fetching historical kills from ZKB",
-      date: date,
-      operation: :fetch_history,
-      step: :start
-    )
+    # Validate date format (YYYYMMDD)
+    if Regex.match?(~r/^\d{8}$/, date) do
+      Logger.debug("Fetching historical kills from ZKB",
+        date: date,
+        operation: :fetch_history,
+        step: :start
+      )
 
-    case RateLimiter.check_rate_limit(:zkillboard) do
-      :ok ->
-        fetch_history_with_rate_limit(date)
+      case RateLimiter.check_rate_limit(:zkillboard) do
+        :ok ->
+          fetch_history_with_rate_limit(date)
 
-      {:error, reason} ->
-        Logger.warning("Rate limit exceeded for zkillboard history",
-          date: date,
-          operation: :fetch_history,
-          error: reason
-        )
+        {:error, reason} ->
+          Logger.warning("Rate limit exceeded for zkillboard history",
+            date: date,
+            operation: :fetch_history,
+            error: reason
+          )
 
-        {:error, reason}
+          {:error, reason}
+      end
+    else
+      {:error, Error.validation_error(:invalid_format, "Invalid date format: #{inspect(date)}")}
     end
   end
 

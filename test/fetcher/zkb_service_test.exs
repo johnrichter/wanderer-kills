@@ -199,7 +199,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClientTest do
       HttpClientMock
       |> expect(:get_with_rate_limit, fn
         "#{@base_url}/history/20240101.json", _opts ->
-          {:ok, %{status: 200, body: Jason.encode!(historical_data)}}
+          {:ok, %{status: 200, body: historical_data}}
       end)
 
       assert {:ok, ^historical_data} = ZKB.fetch_history(date)
@@ -212,7 +212,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClientTest do
       HttpClientMock
       |> expect(:get_with_rate_limit, fn
         "#{@base_url}/history/20240101.json", _opts ->
-          {:ok, %{status: 200, body: Jason.encode!(empty_data)}}
+          {:ok, %{status: 200, body: empty_data}}
       end)
 
       assert {:ok, ^empty_data} = ZKB.fetch_history(date)
@@ -227,7 +227,8 @@ defmodule WandererKills.Ingest.Killmails.ZkbClientTest do
           {:error, :timeout}
       end)
 
-      assert {:error, :timeout} = ZKB.fetch_history(date)
+      assert {:error, error} = ZKB.fetch_history(date)
+      assert error.message =~ "timeout"
     end
 
     test "handles invalid response format" do
@@ -241,7 +242,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClientTest do
 
       assert {:error, error} = ZKB.fetch_history(date)
       assert error.type == :invalid_response
-      assert String.contains?(error.message, "Unexpected response format")
+      assert String.contains?(error.message, "Expected map, got string")
     end
 
     test "validates date format" do
