@@ -12,11 +12,11 @@ defmodule WandererKills.Ingest.Killmails.ZkbClientTest do
 
   setup do
     # Configure the HTTP client to use the mock
-    Application.put_env(:wanderer_kills, :http_client, HttpClientMock)
+    Application.put_env(:wanderer_kills, :http, client: HttpClientMock)
 
     on_exit(fn ->
       # Reset to default
-      Application.delete_env(:wanderer_kills, :http_client)
+      Application.delete_env(:wanderer_kills, :http)
     end)
 
     :ok

@@ -54,11 +54,10 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
   alias WandererKills.Core.Support.Error
   alias WandererKills.Ingest.Http.Client
   alias WandererKills.Ingest.Http.Param
-  alias WandererKills.Ingest.RateLimiter
 
   # Get the configured HTTP client implementation
   defp http_client do
-    Application.get_env(:wanderer_kills, :http_client, Client)
+    Application.get_env(:wanderer_kills, :http, [])[:client] || Client
   end
 
   # Compile-time configuration
@@ -98,9 +97,8 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
 
     request_opts = Keyword.put(request_opts, :operation, :fetch_killmail)
 
-    # Check rate limit before making request
-    with :ok <- RateLimiter.check_rate_limit(:zkillboard),
-         {:ok, response} <- http_client().get_with_rate_limit(url, request_opts),
+    # Make request using injected HTTP client
+    with {:ok, response} <- http_client().get_with_rate_limit(url, request_opts),
          {:ok, parsed} <- Client.parse_json_response(response) do
       handle_killmail_response(parsed, killmail_id)
     else
@@ -212,9 +210,8 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
       )
       |> Keyword.put(:operation, :fetch_system_killmails)
 
-    # Check rate limit and make request
-    with :ok <- RateLimiter.check_rate_limit(:zkillboard),
-         {:ok, response} <- http_client().get_with_rate_limit(url, request_opts),
+    # Make request using injected HTTP client
+    with {:ok, response} <- http_client().get_with_rate_limit(url, request_opts),
          {:ok, parsed} <- Client.parse_json_response(response) do
       handle_system_killmails_response(parsed, system_id)
     else
@@ -330,9 +327,8 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
 
     request_opts = Keyword.put(request_opts, :operation, operation_atom)
 
-    # Check rate limit and make request
-    with :ok <- RateLimiter.check_rate_limit(:zkillboard),
-         {:ok, response} <- http_client().get_with_rate_limit(url, request_opts) do
+    # Make request using injected HTTP client
+    with {:ok, response} <- http_client().get_with_rate_limit(url, request_opts) do
       Client.parse_json_response(response)
     else
       {:error, %Error{type: :rate_limit} = error} ->
@@ -700,19 +696,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
         step: :start
       )
 
-      case RateLimiter.check_rate_limit(:zkillboard) do
-        :ok ->
-          fetch_history_with_rate_limit(date)
-
-        {:error, reason} ->
-          Logger.warning("Rate limit exceeded for zkillboard history",
-            date: date,
-            operation: :fetch_history,
-            error: reason
-          )
-
-          {:error, reason}
-      end
+      fetch_history_with_rate_limit(date)
     else
       {:error, Error.validation_error(:invalid_format, "Invalid date format: #{inspect(date)}")}
     end
