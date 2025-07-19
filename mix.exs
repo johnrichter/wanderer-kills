@@ -34,6 +34,12 @@ defmodule WandererKills.MixProject do
             apps: [:wanderer_kills, :wanderer_kills_web]
           ]
         ]
+      ],
+
+      # Dialyzer configuration
+      dialyzer: [
+        ignore_warnings: ".dialyzer_ignore.exs",
+        plt_add_apps: [:ex_unit]
       ]
     ]
   end

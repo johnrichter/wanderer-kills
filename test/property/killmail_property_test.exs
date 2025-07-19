@@ -8,12 +8,11 @@ defmodule WandererKills.Domain.KillmailPropertyTest do
   @moduletag performance: :medium
 
   alias WandererKills.Domain.Killmail
-  alias WandererKills.Test.SimpleGenerators
 
   describe "killmail parsing properties" do
     @tag :property
     test "killmail conversion is consistent" do
-      check all(killmail_data <- SimpleGenerators.simple_killmail()) do
+      check all(killmail_data <- simple_killmail_generator()) do
         case Killmail.new(killmail_data) do
           {:ok, killmail} ->
             # Verify that a valid killmail can be converted back
@@ -58,6 +57,16 @@ defmodule WandererKills.Domain.KillmailPropertyTest do
   end
 
   # Helper functions for simple test data
+
+  defp simple_killmail_generator do
+    fixed_map(%{
+      "killmail_id" => 123_456_789,
+      "solar_system_id" => 30_000_142,
+      "killmail_time" => "2024-01-01T12:00:00Z",
+      "victim" => simple_victim(),
+      "attackers" => [simple_attacker()]
+    })
+  end
 
   defp simple_victim do
     %{

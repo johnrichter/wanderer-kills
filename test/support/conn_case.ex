@@ -1,8 +1,8 @@
-defmodule WandererKillsWeb.ConnCase do
+defmodule WandererKills.Api.Web.ConnCase do
   @moduledoc """
   This module defines the test case to be used by
   tests that require setting up a connection.
-  
+
   DEPRECATED: Use WandererKills.UnifiedTestCase with type: :conn instead
   """
 
@@ -11,12 +11,12 @@ defmodule WandererKillsWeb.ConnCase do
   using do
     quote do
       # The default endpoint for testing
-      @endpoint WandererKillsWeb.Endpoint
+      @endpoint WandererKills.Api.Web.Endpoint
 
       # Import conveniences for testing with connections
       import Plug.Conn
       import Phoenix.ConnTest
-      import WandererKillsWeb.ConnCase
+      import WandererKills.Api.Web.ConnCase
     end
   end
 

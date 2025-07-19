@@ -25,7 +25,7 @@ end
 port_str = System.get_env("PORT") || "4004"
 port = RuntimeConfig.PortValidator.parse_and_validate_port(port_str, "PORT")
 
-config :wanderer_kills, WandererKillsWeb.Endpoint,
+config :wanderer_kills, WandererKills.Api.Web.Endpoint,
   http: [
     port: port,
     # Increase timeouts for SSE connections
@@ -87,7 +87,7 @@ url_port =
 # Parse URL port using the shared helper function
 url_port_int = RuntimeConfig.PortValidator.parse_and_validate_port(url_port, "URL_PORT")
 
-config :wanderer_kills, WandererKillsWeb.Endpoint,
+config :wanderer_kills, WandererKills.Api.Web.Endpoint,
   url: [host: host, port: url_port_int, scheme: scheme]
 
 # Configure CORS/WebSocket origin checking
@@ -100,7 +100,7 @@ check_origin =
     origin -> [origin]
   end
 
-config :wanderer_kills, WandererKillsWeb.Endpoint, check_origin: check_origin
+config :wanderer_kills, WandererKills.Api.Web.Endpoint, check_origin: check_origin
 
 # Also configure the main application port for consistency
 config :wanderer_kills, port: port
@@ -130,7 +130,7 @@ config :logger, :console,
 
 # Development-specific configuration
 if config_env() == :dev do
-  config :wanderer_kills, WandererKillsWeb.Endpoint,
+  config :wanderer_kills, WandererKills.Api.Web.Endpoint,
     debug_errors: true,
     code_reloader: true,
     live_reload: [
@@ -160,7 +160,7 @@ end
 # Production-specific configuration
 if config_env() == :prod do
   # Disable debug features
-  config :wanderer_kills, WandererKillsWeb.Endpoint,
+  config :wanderer_kills, WandererKills.Api.Web.Endpoint,
     debug_errors: false,
     code_reloader: false,
     socket_drainer_timeout: 60_000

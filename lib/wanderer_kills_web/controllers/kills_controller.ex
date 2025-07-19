@@ -66,15 +66,15 @@ defmodule WandererKillsWeb.KillsController do
 
       # Convert parameters to ZkbClient format
       opts = [past_seconds: since_hours * 3600]
-      
+
       case ZkbClient.fetch_system_killmails(system_id, opts) do
         {:ok, killmails} ->
           # Apply limit and time filtering
-          filtered_killmails = 
+          filtered_killmails =
             killmails
             |> filter_killmails_by_time(since_hours)
             |> Enum.take(limit)
-          
+
           response = build_cached_response(filtered_killmails, false)
           render_success(conn, response)
 
@@ -112,11 +112,12 @@ defmodule WandererKillsWeb.KillsController do
       )
 
       # Fetch killmails for all systems
-      tasks = Enum.map(system_ids, fn system_id ->
-        Task.async(fn -> fetch_system_killmails_task(system_id, since_hours, limit) end)
-      end)
-      
-      systems_killmails = 
+      tasks =
+        Enum.map(system_ids, fn system_id ->
+          Task.async(fn -> fetch_system_killmails_task(system_id, since_hours, limit) end)
+        end)
+
+      systems_killmails =
         tasks
         |> Enum.map(&Task.await(&1, 30_000))
         |> Enum.into(%{})
@@ -147,7 +148,7 @@ defmodule WandererKillsWeb.KillsController do
       {:ok, system_id} ->
         Logger.debug("Fetching cached kills", system_id: system_id)
 
-        killmails = KillmailStore.get_system_killmails(system_id) || []
+        killmails = KillmailStore.get_system_killmails(system_id)
         response = build_cached_response(killmails, true)
         render_success(conn, response)
 
@@ -218,7 +219,7 @@ defmodule WandererKillsWeb.KillsController do
 
   defp filter_killmails_by_time(killmails, since_hours) do
     cutoff_time = DateTime.utc_now() |> DateTime.add(-since_hours * 3600, :second)
-    
+
     Enum.filter(killmails, fn killmail ->
       killmail
       |> get_killmail_time()
@@ -231,6 +232,7 @@ defmodule WandererKillsWeb.KillsController do
   end
 
   defp should_include_killmail?(nil, _cutoff_time), do: true
+
   defp should_include_killmail?(time_str, cutoff_time) do
     case DateTime.from_iso8601(time_str) do
       {:ok, kill_time, _} -> DateTime.compare(kill_time, cutoff_time) != :lt
@@ -240,13 +242,16 @@ defmodule WandererKillsWeb.KillsController do
 
   defp fetch_system_killmails_task(system_id, since_hours, limit) do
     opts = [past_seconds: since_hours * 3600]
+
     case ZkbClient.fetch_system_killmails(system_id, opts) do
       {:ok, killmails} ->
-        filtered = 
+        filtered =
           killmails
           |> filter_killmails_by_time(since_hours)
           |> Enum.take(limit)
+
         {system_id, filtered}
+
       {:error, _} ->
         {system_id, []}
     end

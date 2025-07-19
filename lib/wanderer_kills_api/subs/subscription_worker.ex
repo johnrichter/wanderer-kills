@@ -96,10 +96,7 @@ defmodule WandererKills.Api.Subs.SubscriptionWorker do
   """
   @spec lookup_subscription(subscription_id()) :: {:ok, pid()} | :error
   def lookup_subscription(subscription_id) do
-    case Registry.lookup(WandererKills.Api.Subs.SubscriptionRegistry, subscription_id) do
-      [{pid, _}] -> {:ok, pid}
-      [] -> :error
-    end
+    WandererKills.Api.Subs.SubscriptionSupervisor.lookup_subscription(subscription_id)
   end
 
   @doc """
@@ -128,21 +125,8 @@ defmodule WandererKills.Api.Subs.SubscriptionWorker do
 
   @impl true
   def init(%{"id" => subscription_id} = subscription) do
-    # Determine subscription type
-    type = if Map.has_key?(subscription, "socket_pid"), do: :websocket, else: :webhook
-
-    # Monitor WebSocket process if it's a WebSocket subscription
-    socket_monitor_ref =
-      if type == :websocket do
-        socket_pid = subscription["socket_pid"]
-
-        Logger.debug("Monitoring WebSocket process",
-          subscription_id: subscription_id,
-          socket_pid: inspect(socket_pid)
-        )
-
-        Process.monitor(socket_pid)
-      end
+    # Determine subscription type and setup monitoring in one step
+    {type, socket_monitor_ref} = setup_subscription_type(subscription)
 
     # Register subscription with indexes for efficient lookup
     register_with_indexes(subscription)
@@ -280,7 +264,24 @@ defmodule WandererKills.Api.Subs.SubscriptionWorker do
   # ============================================================================
 
   defp via_tuple(subscription_id) do
-    {:via, Registry, {WandererKills.Api.Subs.SubscriptionRegistry, subscription_id}}
+    registry_name = WandererKills.Api.Subs.SubscriptionSupervisor.registry_name()
+    {:via, Registry, {registry_name, subscription_id}}
+  end
+
+  defp setup_subscription_type(subscription) do
+    if Map.has_key?(subscription, "socket_pid") do
+      socket_pid = subscription["socket_pid"]
+      socket_monitor_ref = Process.monitor(socket_pid)
+
+      Logger.debug("Monitoring WebSocket process",
+        subscription_id: subscription["id"],
+        socket_pid: inspect(socket_pid)
+      )
+
+      {:websocket, socket_monitor_ref}
+    else
+      {:webhook, nil}
+    end
   end
 
   defp register_with_indexes(subscription) do
@@ -326,10 +327,7 @@ defmodule WandererKills.Api.Subs.SubscriptionWorker do
 
   defp send_webhook_notification(state, system_id, matching_kills) do
     # Convert all killmails to structs before sending to webhook
-    struct_kills =
-      matching_kills
-      |> Enum.map(&ensure_killmail_struct/1)
-      |> Enum.filter(& &1)
+    struct_kills = prepare_killmails_for_delivery(matching_kills)
 
     # Send webhook notification asynchronously
     SupervisedTask.start_child(
@@ -350,39 +348,44 @@ defmodule WandererKills.Api.Subs.SubscriptionWorker do
   end
 
   defp send_to_websocket_channel(state, system_id, matching_kills) do
-    # Get the socket process from the subscription
     socket_pid = state.subscription["socket_pid"]
+    struct_kills = prepare_killmails_for_delivery(matching_kills)
 
-    # Convert all killmails to structs before sending
-    struct_kills =
-      matching_kills
-      |> Enum.map(&ensure_killmail_struct/1)
-      |> Enum.filter(& &1)
+    message = build_websocket_message(system_id, struct_kills)
 
-    # Build the message in the format expected by the WebSocket channel
-    message = %{
-      type: :detailed_kill_update,
-      solar_system_id: system_id,
-      kills: struct_kills,
-      timestamp: DateTime.utc_now()
-    }
-
-    # Send directly to the WebSocket process
     if Process.alive?(socket_pid) do
       send(socket_pid, message)
-
-      Logger.debug(
-        "[SubscriptionWorker] Sent to WebSocket - " <>
-          "subscription_id: #{state.subscription_id}, system_id: #{system_id}, " <>
-          "killmail_count: #{length(struct_kills)}, " <>
-          "socket_pid: #{inspect(socket_pid)}, user_id: #{state.subscription["user_id"]}"
-      )
+      log_websocket_delivery(state, system_id, struct_kills, socket_pid)
     else
       Logger.warning("[WARNING] WebSocket process no longer alive",
         subscription_id: state.subscription_id,
         socket_pid: inspect(socket_pid)
       )
     end
+  end
+
+  defp prepare_killmails_for_delivery(killmails) do
+    killmails
+    |> Enum.map(&ensure_killmail_struct/1)
+    |> Enum.filter(& &1)
+  end
+
+  defp build_websocket_message(system_id, struct_kills) do
+    %{
+      type: :detailed_kill_update,
+      solar_system_id: system_id,
+      kills: struct_kills,
+      timestamp: DateTime.utc_now()
+    }
+  end
+
+  defp log_websocket_delivery(state, system_id, struct_kills, socket_pid) do
+    Logger.debug(
+      "[SubscriptionWorker] Sent to WebSocket - " <>
+        "subscription_id: #{state.subscription_id}, system_id: #{system_id}, " <>
+        "killmail_count: #{length(struct_kills)}, " <>
+        "socket_pid: #{inspect(socket_pid)}, user_id: #{state.subscription["user_id"]}"
+    )
   end
 
   # Convert killmail maps to structs

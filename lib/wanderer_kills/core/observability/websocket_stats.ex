@@ -43,7 +43,7 @@ defmodule WandererKills.Core.Observability.WebSocketStats do
   alias WandererKills.Core.Observability.LogFormatter
   alias WandererKills.Core.Observability.Telemetry
   alias WandererKills.Core.Support.Utils
-  alias WandererKills.Subs.SubscriptionManager
+  alias WandererKills.Api.Subs.SubscriptionManager
 
   @stats_summary_interval :timer.minutes(5)
   @health_check_interval :timer.minutes(1)
@@ -94,11 +94,12 @@ defmodule WandererKills.Core.Observability.WebSocketStats do
   def track_subscription(event, system_count, metadata \\ %{})
       when event in [:added, :updated, :removed] and is_integer(system_count) do
     character_count = Map.get(metadata, :character_count, 0)
+    subscription_id = Map.get(metadata, :subscription_id, "unknown")
 
     Telemetry.websocket_subscription(
       event,
-      system_count,
-      metadata
+      subscription_id,
+      Map.put(metadata, :system_count, system_count)
     )
 
     GenServer.cast(

@@ -1,10 +1,10 @@
 defmodule WandererKills.TestGenerators do
   @moduledoc """
   Consolidated property-based test generators.
-  
+
   This module provides generators for use with StreamData and property-based testing.
   """
-  
+
   use ExUnitProperties
 
   # ============================================================================
@@ -83,11 +83,16 @@ defmodule WandererKills.TestGenerators do
   def ship_type_id do
     # Common ship type IDs
     member_of([
-      587,   # Rifter
-      29_984, # Tengu
-      11_176, # Crow
-      624,   # Vexor
-      32_790  # Caracal
+      # Rifter
+      587,
+      # Tengu
+      29_984,
+      # Crow
+      11_176,
+      # Vexor
+      624,
+      # Caracal
+      32_790
     ])
   end
 

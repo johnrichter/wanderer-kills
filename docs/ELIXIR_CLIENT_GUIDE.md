@@ -57,11 +57,12 @@ config :wanderer_kills_client,
 
 ```elixir
 defmodule MyApp.KillmailService do
-  alias WandererKills.Core.Client
+  alias WandererKills.Ingest.Killmails.ZkbClient
+  alias WandererKills.Core.Storage.KillmailStore
   
   # Fetch killmails for a single system
   def get_system_kills(system_id, hours \\ 24) do
-    case Client.fetch_system_killmails(system_id, hours, 100) do
+    case ZkbClient.fetch_recent_killmails(system_id, hours) do
       {:ok, killmails} -> 
         # Process killmails
         Enum.map(killmails, &process_killmail/1)
@@ -72,9 +73,9 @@ defmodule MyApp.KillmailService do
     end
   end
   
-  # Fetch killmails for multiple systems
-  def get_multiple_system_kills(system_ids) do
-    case Client.fetch_systems_killmails(system_ids, 24, 50) do
+  # Get cached killmails from storage
+  def get_cached_kills(system_id) do
+    case KillmailStore.get_recent_killmails(system_id) do
       {:ok, results} ->
         # Results is a map of %{system_id => [killmails]}
         results
@@ -624,7 +625,7 @@ end
 
 ```elixir
 # test/support/mocks.ex
-Mox.defmock(MyApp.MockKillmailClient, for: WandererKills.Core.ClientBehaviour)
+Mox.defmock(MyApp.MockZkbClient, for: WandererKills.Ingest.Killmails.ZkbClientBehaviour)
 
 # test/my_app/killmail_service_test.exs
 defmodule MyApp.KillmailServiceTest do

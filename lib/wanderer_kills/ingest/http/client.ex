@@ -116,6 +116,7 @@ defmodule WandererKills.Ingest.Http.Client do
     case http_client() do
       __MODULE__ ->
         Http.get(url, headers, options)
+
       mock_client ->
         mock_client.get(url, headers, options)
     end
@@ -126,6 +127,7 @@ defmodule WandererKills.Ingest.Http.Client do
     case http_client() do
       __MODULE__ ->
         Http.get_with_rate_limit(url, opts)
+
       mock_client ->
         mock_client.get_with_rate_limit(url, opts)
     end
@@ -136,6 +138,7 @@ defmodule WandererKills.Ingest.Http.Client do
     case http_client() do
       __MODULE__ ->
         Http.post(url, body, options)
+
       mock_client ->
         mock_client.post(url, body, options)
     end
@@ -227,10 +230,16 @@ defmodule WandererKills.Ingest.Http.Client do
 
   # ZKB-specific parameter validation
   defp zkb_param_validator(:page, page) when is_integer(page) and page > 0, do: true
-  defp zkb_param_validator(:limit, limit) when is_integer(limit) and limit > 0 and limit <= 200, do: true
+
+  defp zkb_param_validator(:limit, limit) when is_integer(limit) and limit > 0 and limit <= 200,
+    do: true
+
   defp zkb_param_validator(:start_time, start_time) when is_binary(start_time), do: true
   defp zkb_param_validator(:end_time, end_time) when is_binary(end_time), do: true
-  defp zkb_param_validator(:past_seconds, seconds) when is_integer(seconds) and seconds > 0, do: true
+
+  defp zkb_param_validator(:past_seconds, seconds) when is_integer(seconds) and seconds > 0,
+    do: true
+
   defp zkb_param_validator(:no_items, no_items) when is_boolean(no_items), do: true
   defp zkb_param_validator(_, _), do: false
 end

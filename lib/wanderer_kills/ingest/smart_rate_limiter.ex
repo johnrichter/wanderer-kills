@@ -152,11 +152,15 @@ defmodule WandererKills.Ingest.SmartRateLimiter do
   def init(opts) do
     # Get mode from configuration or default to simple
     mode = Keyword.get(opts, :mode, get_mode_from_config())
-    
+
     case mode do
-      :simple -> init_simple_mode(opts)
-      :advanced -> init_advanced_mode(opts)
-      _ -> 
+      :simple ->
+        init_simple_mode(opts)
+
+      :advanced ->
+        init_advanced_mode(opts)
+
+      _ ->
         Logger.warning("[SmartRateLimiter] Unknown mode #{inspect(mode)}, defaulting to simple")
         init_simple_mode(opts)
     end
@@ -168,14 +172,14 @@ defmodule WandererKills.Ingest.SmartRateLimiter do
   end
 
   defp init_simple_mode(opts) do
-    # Get configuration from application env or opts, similar to old RateLimiter
-    app_config = Application.get_env(:wanderer_kills, :rate_limiter, [])
-    
+    # Get configuration from smart_rate_limiter application env or opts
+    app_config = Application.get_env(:wanderer_kills, :smart_rate_limiter, [])
+
     zkb_capacity = app_config[:zkb_capacity] || Keyword.get(opts, :zkb_capacity, 10)
     zkb_refill_rate = app_config[:zkb_refill_rate] || Keyword.get(opts, :zkb_refill_rate, 10)
     esi_capacity = app_config[:esi_capacity] || Keyword.get(opts, :esi_capacity, 100)
     esi_refill_rate = app_config[:esi_refill_rate] || Keyword.get(opts, :esi_refill_rate, 100)
-    
+
     service_buckets = %{
       zkillboard: %{
         tokens: zkb_capacity * 1.0,
@@ -190,7 +194,7 @@ defmodule WandererKills.Ingest.SmartRateLimiter do
         last_refill: System.monotonic_time(:millisecond)
       }
     }
-    
+
     state = %State{
       mode: :simple,
       service_buckets: service_buckets,
@@ -201,20 +205,20 @@ defmodule WandererKills.Ingest.SmartRateLimiter do
         esi_refill_rate: esi_refill_rate
       }
     }
-    
+
     # Schedule periodic token refill every second
     Process.send_after(self(), :refill_tokens, 1_000)
-    
+
     Logger.info("[SmartRateLimiter] Started in simple mode",
       zkb_capacity: zkb_capacity,
       zkb_refill_rate: zkb_refill_rate,
       esi_capacity: esi_capacity,
       esi_refill_rate: esi_refill_rate
     )
-    
+
     {:ok, state}
   end
-  
+
   defp init_advanced_mode(opts) do
     config = %{
       max_tokens: Keyword.get(opts, :max_tokens, 100),
@@ -250,16 +254,16 @@ defmodule WandererKills.Ingest.SmartRateLimiter do
 
   def handle_call({:get_bucket_state, service}, _from, %{mode: :simple} = state) do
     bucket = Map.get(state.service_buckets, service)
-    
+
     if bucket do
       # Calculate current tokens with refill
       now = System.monotonic_time(:millisecond)
       elapsed_ms = now - bucket.last_refill
       elapsed_minutes = elapsed_ms / 60_000
-      
+
       tokens_to_add = elapsed_minutes * bucket.refill_rate
       current_tokens = min(bucket.tokens + tokens_to_add, bucket.capacity * 1.0)
-      
+
       bucket_info = %{bucket | tokens: current_tokens}
       {:reply, bucket_info, state}
     else
@@ -288,7 +292,7 @@ defmodule WandererKills.Ingest.SmartRateLimiter do
       zkb_tokens: get_in(state.service_buckets, [:zkillboard, :tokens]) || 0,
       esi_tokens: get_in(state.service_buckets, [:esi, :tokens]) || 0
     }
-    
+
     {:reply, {:ok, stats}, state}
   end
 
@@ -311,19 +315,22 @@ defmodule WandererKills.Ingest.SmartRateLimiter do
     case Map.get(state.service_buckets, service) do
       nil ->
         {:noreply, state}
-        
+
       bucket ->
         updated_bucket = %{
           bucket
           | tokens: bucket.capacity * 1.0,
             last_refill: System.monotonic_time(:millisecond)
         }
-        
+
         new_buckets = Map.put(state.service_buckets, service, updated_bucket)
         new_state = %{state | service_buckets: new_buckets}
-        
-        Logger.info("[SmartRateLimiter] Simple mode bucket reset", service: service, tokens: bucket.capacity)
-        
+
+        Logger.info("[SmartRateLimiter] Simple mode bucket reset",
+          service: service,
+          tokens: bucket.capacity
+        )
+
         {:noreply, new_state}
     end
   end
@@ -360,10 +367,10 @@ defmodule WandererKills.Ingest.SmartRateLimiter do
   @impl true
   def handle_info(:refill_tokens, %{mode: :simple} = state) do
     new_state = refill_simple_tokens(state)
-    
+
     # Schedule next refill
     Process.send_after(self(), :refill_tokens, 1_000)
-    
+
     {:noreply, new_state}
   end
 
@@ -411,48 +418,48 @@ defmodule WandererKills.Ingest.SmartRateLimiter do
   ## Private Functions
 
   # Simple mode functions (backward compatible with RateLimiter)
-  
+
   defp handle_simple_token_consumption(service, state) do
     bucket = Map.get(state.service_buckets, service)
-    
+
     if bucket && bucket.tokens >= 1.0 do
       # Consume a token
       updated_bucket = %{bucket | tokens: bucket.tokens - 1.0}
       new_buckets = Map.put(state.service_buckets, service, updated_bucket)
       new_state = %{state | service_buckets: new_buckets}
-      
+
       # Emit telemetry for successful token consumption
       :telemetry.execute(
         [:wanderer_kills, :rate_limiter, :token_consumed],
         %{tokens_remaining: updated_bucket.tokens},
         %{service: service}
       )
-      
+
       {:reply, :ok, new_state}
     else
       # No tokens available
       tokens_available = if bucket, do: bucket.tokens, else: 0
       capacity = if bucket, do: bucket.capacity, else: 0
       refill_rate = if bucket, do: bucket.refill_rate, else: 0
-      
+
       Logger.warning("[SmartRateLimiter] Simple mode rate limit exceeded",
         service: service,
         available_tokens: tokens_available,
         capacity: capacity
       )
-      
+
       # Emit telemetry for rate limit exceeded
       :telemetry.execute(
         [:wanderer_kills, :rate_limiter, :rate_limited],
         %{tokens_available: tokens_available},
         %{service: service}
       )
-      
+
       # Calculate time until next token is available
       tokens_needed = 1.0 - tokens_available
       minutes_to_wait = if refill_rate > 0, do: tokens_needed / refill_rate, else: 1.0
       retry_after_ms = ceil(minutes_to_wait * 60_000)
-      
+
       {:reply,
        {:error,
         Error.rate_limit_error("Rate limit exceeded for #{service}", %{
@@ -462,22 +469,22 @@ defmodule WandererKills.Ingest.SmartRateLimiter do
         })}, state}
     end
   end
-  
+
   defp refill_simple_tokens(state) do
     now = System.monotonic_time(:millisecond)
-    
+
     new_buckets =
       Enum.reduce(state.service_buckets, %{}, fn {service, bucket}, acc ->
         elapsed_ms = now - bucket.last_refill
         elapsed_minutes = elapsed_ms / 60_000
-        
+
         tokens_to_add = elapsed_minutes * bucket.refill_rate
         new_tokens = min(bucket.tokens + tokens_to_add, bucket.capacity * 1.0)
-        
+
         updated_bucket = %{bucket | tokens: new_tokens, last_refill: now}
         Map.put(acc, service, updated_bucket)
       end)
-    
+
     %{state | service_buckets: new_buckets}
   end
 

@@ -4,7 +4,7 @@ defmodule WandererKills.Debug.ConnectionAnalyzer do
   """
 
   alias WandererKills.Core.Observability.WebSocketStats
-  alias WandererKills.Subs.{SubscriptionManager, SubscriptionWorker}
+  alias WandererKills.Api.Subs.{SubscriptionManager, SubscriptionWorker}
 
   def analyze_connections do
     IO.puts("\n=== WebSocket Connection Analysis ===\n")
@@ -133,8 +133,8 @@ defmodule WandererKills.Debug.ConnectionAnalyzer do
     current = Keyword.get(info, :current_function, {nil, nil, nil})
 
     cond do
-      has_initial_call?(dict, WandererKillsWeb.KillmailChannel) -> "KillmailChannel"
-      has_initial_call?(dict, WandererKills.Subs.SubscriptionWorker) -> "SubscriptionWorker"
+      has_initial_call?(dict, WandererKills.Api.Channels.KillmailChannel) -> "KillmailChannel"
+      has_initial_call?(dict, WandererKills.Api.Subs.SubscriptionWorker) -> "SubscriptionWorker"
       has_initial_call?(dict, Phoenix.Channel.Server) -> "Phoenix.Channel"
       has_initial_call?(dict, WandererKills.Storage.KillmailStore) -> "KillmailStore"
       elem(current, 0) == :gen_server -> "GenServer"
@@ -179,7 +179,7 @@ defmodule WandererKills.Debug.ConnectionAnalyzer do
 
   defp has_killmail_channel_initial_call?(dictionary) do
     Enum.any?(dictionary, fn
-      {:"$initial_call", {WandererKillsWeb.KillmailChannel, _, _}} -> true
+      {:"$initial_call", {WandererKills.Api.Channels.KillmailChannel, _, _}} -> true
       _ -> false
     end)
   end

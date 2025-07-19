@@ -1,4 +1,4 @@
-defmodule WandererKills.WebSocket.Info do
+defmodule WandererKills.Api.Subs.WebSocket.Info do
   @moduledoc """
   Business logic for WebSocket connection information and configuration.
 

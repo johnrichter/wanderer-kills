@@ -81,14 +81,10 @@ config :wanderer_kills,
     max_events_per_system: 100
   ],
 
-  # Monitoring configuration
-  monitoring: [
+  # Unified observability configuration (monitoring and telemetry) - disabled for tests
+  observability: [
     status_interval_ms: 60_000,
-    health_check_interval_ms: 30_000
-  ],
-
-  # Telemetry configuration - disabled for tests
-  telemetry: [
+    health_check_interval_ms: 30_000,
     enabled_metrics: [],
     sampling_rate: 0.0,
     retention_period: 60

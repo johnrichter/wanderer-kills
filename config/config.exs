@@ -46,13 +46,13 @@ config :wanderer_kills,
   smart_rate_limiter: [
     # Mode: :simple (backward compatible) or :advanced (with queuing & circuit breaker)
     mode: :simple,
-    
+
     # Simple mode configuration (backward compatible with old RateLimiter)
     zkb_capacity: 100,
     zkb_refill_rate: 50,
     esi_capacity: 100,
     esi_refill_rate: 100,
-    
+
     # Advanced mode configuration (only used when mode: :advanced)
     max_tokens: 150,
     refill_rate: 75,
@@ -61,16 +61,6 @@ config :wanderer_kills,
     circuit_timeout_ms: 30_000,
     queue_timeout_ms: 60_000,
     max_queue_size: 5000
-  ],
-
-  # Legacy rate limiter configuration (deprecated, use smart_rate_limiter)
-  rate_limiter: [
-    # Increased from 30 to 100
-    zkb_capacity: 100,
-    # Increased from 30 to 50
-    zkb_refill_rate: 50,
-    esi_capacity: 100,
-    esi_refill_rate: 100
   ],
 
   # RedisQ stream configuration
@@ -121,13 +111,15 @@ config :wanderer_kills,
     emergency_removal_percentage: 25
   ],
 
-  # Monitoring and telemetry configuration
-  monitoring: [
+  # Unified observability configuration (monitoring and telemetry)
+  observability: [
+    # Status monitoring intervals
     # 5 minutes
     status_interval_ms: 300_000,
-    health_check_interval_ms: 60_000
-  ],
-  telemetry: [
+    # 1 minute
+    health_check_interval_ms: 60_000,
+
+    # Telemetry configuration
     enabled_metrics: [:cache, :api, :circuit, :event],
     sampling_rate: 1.0,
     # 7 days in seconds
@@ -192,11 +184,10 @@ config :wanderer_kills,
 
   # Ship types configuration - data loaded from priv/data/ship_group_ids.json
   ship_types: [
-    # Validation thresholds
-    validation: [
-      min_validation_rate: 0.5,
-      min_record_count_for_rate_check: 10
-    ],
+    # Validation thresholds (flattened from nested validation key)
+    min_validation_rate: 0.5,
+    min_record_count_for_rate_check: 10,
+
     # Download configuration
     auto_update: true,
     max_age_days: 30
@@ -215,7 +206,6 @@ config :wanderer_kills,
     # EVE character IDs can be up to ~3B
     max_character_id: 3_000_000_000
   ]
-
 
 # Configure the Phoenix endpoint
 config :wanderer_kills, WandererKills.Api.Web.Endpoint,

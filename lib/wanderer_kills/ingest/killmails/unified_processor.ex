@@ -1,16 +1,16 @@
 defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
   @moduledoc """
   Simplified unified killmail processor using the new 3-stage pipeline.
-  
+
   This module provides a clean, simplified interface for processing killmails
   using the new streamlined pipeline:
-  
+
   1. **Validation** - Parse, validate, and normalize killmail data
   2. **Enrichment** - Enrich with ESI data and ship/system information  
   3. **Storage** - Store and broadcast killmail updates
-  
+
   ## Simplifications from Previous Version
-  
+
   - Removed Coordinator pattern complexity
   - Consolidated 6 pipeline stages into 3
   - Simplified error handling with better fallbacks
@@ -41,7 +41,7 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
   Processes any killmail using the simplified 3-stage pipeline.
 
   ## New Pipeline Flow
-  
+
   1. **Auto-detection**: Determines if killmail is full or partial
   2. **Validation**: Validates structure, normalizes data, applies cutoff
   3. **Enrichment**: Enriches with ESI data (optional)
@@ -64,21 +64,21 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
   def process_killmail(killmail, cutoff_time, opts \\ []) when is_map(killmail) do
     start_time = System.monotonic_time(:millisecond)
     killmail_id = Transformations.get_killmail_id(killmail)
-    
-    Logger.debug("Processing killmail with simplified pipeline", 
+
+    Logger.debug("Processing killmail with simplified pipeline",
       killmail_id: killmail_id,
       is_partial: partial_killmail?(killmail),
       opts: opts
     )
 
-    result = 
+    result =
       killmail
       |> run_pipeline(cutoff_time, opts)
       |> monitor_processing_result()
 
     duration = System.monotonic_time(:millisecond) - start_time
     log_processing_result(result, killmail_id, duration)
-    
+
     result
   end
 
@@ -86,7 +86,7 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
   Processes a batch of killmails efficiently using the simplified pipeline.
 
   ## Batch Processing Optimizations
-  
+
   - Validates all killmails first (fail fast)
   - Batch enrichment to reduce API calls
   - Parallel storage operations
@@ -104,14 +104,14 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
   def process_batch(killmails, cutoff_time, opts \\ []) when is_list(killmails) do
     start_time = System.monotonic_time(:millisecond)
     batch_size = length(killmails)
-    
-    Logger.info("Processing killmail batch", 
+
+    Logger.info("Processing killmail batch",
       batch_size: batch_size,
       opts: opts
     )
 
     # Stage 1: Validate all killmails (fail fast)
-    validated_results = 
+    validated_results =
       killmails
       |> Task.async_stream(
         &validate_killmail(&1, cutoff_time),
@@ -121,7 +121,8 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
       |> collect_successful_validations()
 
     success_count = length(validated_results)
-    Logger.debug("Batch validation completed", 
+
+    Logger.debug("Batch validation completed",
       success_count: success_count,
       failure_count: batch_size - success_count
     )
@@ -130,11 +131,13 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
     if Keyword.get(opts, :validate_only, false) do
       structs = Enum.map(validated_results, &convert_to_struct/1)
       duration = System.monotonic_time(:millisecond) - start_time
-      Logger.info("Batch validation completed", 
+
+      Logger.info("Batch validation completed",
         batch_size: batch_size,
         success_count: success_count,
         duration_ms: duration
       )
+
       {:ok, structs}
     else
       process_validated_batch(validated_results, opts, start_time)
@@ -147,10 +150,18 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
 
   # Main pipeline orchestration
   defp run_pipeline(killmail, cutoff_time, opts) do
-    with {:ok, validated} <- validate_killmail(killmail, cutoff_time),
-         {:ok, enriched} <- maybe_enrich_killmail(validated, opts),
-         :ok <- maybe_store_killmail(enriched, opts) do
-      {:ok, convert_to_struct(enriched)}
+    case validate_killmail(killmail, cutoff_time) do
+      {:ok, :kill_older} ->
+        {:ok, :kill_older}
+
+      {:ok, validated} ->
+        with {:ok, enriched} <- maybe_enrich_killmail(validated, opts),
+             :ok <- maybe_store_killmail(enriched, opts) do
+          {:ok, convert_to_struct(enriched)}
+        end
+
+      {:error, _} = error ->
+        error
     end
   end
 
@@ -167,13 +178,16 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
   defp maybe_enrich_killmail(killmail, opts) do
     if Keyword.get(opts, :enrich, true) do
       case Enrichment.enrich_killmail(killmail) do
-        {:ok, enriched} -> {:ok, enriched}
+        {:ok, enriched} ->
+          {:ok, enriched}
+
         {:error, reason} ->
           # Enrichment failure shouldn't fail the entire pipeline
-          Logger.warning("Enrichment failed, continuing with unenriched data", 
+          Logger.warning("Enrichment failed, continuing with unenriched data",
             killmail_id: killmail["killmail_id"],
             error: reason
           )
+
           {:ok, killmail}
       end
     else
@@ -197,19 +211,22 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
   defp collect_successful_validations(stream) do
     stream
     |> Enum.reduce([], fn
+      # Skip old killmails
+      {:ok, {:ok, :kill_older}}, acc -> acc
       {:ok, {:ok, validated}}, acc -> [validated | acc]
-      {:ok, {:ok, :kill_older}}, acc -> acc  # Skip old killmails
-      {:ok, {:error, _reason}}, acc -> acc   # Skip failed validations
-      {:exit, _reason}, acc -> acc           # Skip timed out validations
+      # Skip failed validations
+      {:ok, {:error, _reason}}, acc -> acc
+      # Skip timed out validations
+      {:exit, _reason}, acc -> acc
     end)
     |> Enum.reverse()
   end
 
   defp process_validated_batch(validated_killmails, opts, start_time) do
     batch_size = length(validated_killmails)
-    
+
     # Stage 2: Batch enrichment
-    enriched_killmails = 
+    enriched_killmails =
       if Keyword.get(opts, :enrich, true) do
         enrich_killmails_batch(validated_killmails)
       else
@@ -223,9 +240,10 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
 
     # Convert to structs
     result_structs = Enum.map(enriched_killmails, &convert_to_struct/1)
-    
+
     duration = System.monotonic_time(:millisecond) - start_time
-    Logger.info("Batch processing completed", 
+
+    Logger.info("Batch processing completed",
       batch_size: batch_size,
       success_count: length(result_structs),
       duration_ms: duration
@@ -238,22 +256,28 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
     killmails
     |> Task.async_stream(
       &enrich_single_killmail/1,
-      max_concurrency: 5,  # Lower concurrency for API-heavy enrichment
+      # Lower concurrency for API-heavy enrichment
+      max_concurrency: 5,
       timeout: 30_000
     )
     |> Enum.map(fn
-      {:ok, enriched} -> enriched
-      {:exit, _reason} -> 
+      {:ok, enriched} ->
+        enriched
+
+      {:exit, _reason} ->
         Logger.warning("Killmail enrichment timed out")
-        %{}  # Return empty for failed enrichment
+        # Return empty for failed enrichment
+        %{}
     end)
-    |> Enum.reject(&(map_size(&1) == 0))  # Remove empty results
+    # Remove empty results
+    |> Enum.reject(&(map_size(&1) == 0))
   end
 
   defp enrich_single_killmail(killmail) do
     case Enrichment.enrich_killmail(killmail) do
       {:ok, enriched} -> enriched
-      {:error, _reason} -> killmail  # Fall back to unenriched data
+      # Fall back to unenriched data
+      {:error, _reason} -> killmail
     end
   end
 
@@ -264,7 +288,8 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
       max_concurrency: 10,
       timeout: 5_000
     )
-    |> Stream.run()  # Execute but don't collect results
+    # Execute but don't collect results
+    |> Stream.run()
   end
 
   # ============================================================================
@@ -274,6 +299,7 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
   defp partial_killmail?(%{"zkb" => _zkb} = killmail) do
     not (Map.has_key?(killmail, "victim") and Map.has_key?(killmail, "attackers"))
   end
+
   defp partial_killmail?(_), do: false
 
   defp store_killmail_async(killmail) do
@@ -282,6 +308,7 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
         Task.Supervisor.start_child(WandererKills.TaskSupervisor, fn ->
           store_killmail_sync(killmail)
         end)
+
         :ok
 
       {:error, reason} ->
@@ -289,7 +316,9 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
           killmail_id: killmail["killmail_id"],
           error: reason
         )
-        :ok  # Don't fail the pipeline for storage issues
+
+        # Don't fail the pipeline for storage issues
+        :ok
     end
   end
 
@@ -300,6 +329,7 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
           killmail_id: killmail["killmail_id"],
           system_id: system_id
         )
+
         KillmailStore.put(killmail["killmail_id"], system_id, killmail)
 
       {:error, reason} ->
@@ -313,6 +343,7 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
   defp extract_system_id(%Killmail{system_id: id}) when not is_nil(id), do: {:ok, id}
   defp extract_system_id(%{"solar_system_id" => id}) when not is_nil(id), do: {:ok, id}
   defp extract_system_id(%{"system_id" => id}) when not is_nil(id), do: {:ok, id}
+
   defp extract_system_id(killmail) do
     killmail_id = killmail["killmail_id"] || "unknown"
     Logger.warning("Killmail missing system_id", killmail_id: killmail_id)
@@ -321,12 +352,15 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
 
   defp convert_to_struct(killmail) when is_map(killmail) do
     case Killmail.new(killmail) do
-      {:ok, struct} -> struct
+      {:ok, struct} ->
+        struct
+
       {:error, reason} ->
         Logger.error("Failed to convert killmail to struct",
           killmail_id: killmail["killmail_id"],
           error: reason
         )
+
         raise "Failed to convert killmail #{killmail["killmail_id"]} to struct: #{inspect(reason)}"
     end
   end
@@ -351,21 +385,21 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
   end
 
   defp log_processing_result({:ok, :kill_older}, killmail_id, duration) do
-    Logger.debug("Killmail skipped (too old)", 
+    Logger.debug("Killmail skipped (too old)",
       killmail_id: killmail_id,
       duration_ms: duration
     )
   end
 
   defp log_processing_result({:ok, _killmail}, killmail_id, duration) do
-    Logger.debug("Killmail processed successfully", 
+    Logger.debug("Killmail processed successfully",
       killmail_id: killmail_id,
       duration_ms: duration
     )
   end
 
   defp log_processing_result({:error, reason}, killmail_id, duration) do
-    Logger.error("Killmail processing failed", 
+    Logger.error("Killmail processing failed",
       killmail_id: killmail_id,
       duration_ms: duration,
       error: reason

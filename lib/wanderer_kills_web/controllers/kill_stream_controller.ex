@@ -6,10 +6,10 @@ defmodule WandererKillsWeb.KillStreamController do
   by system IDs, character IDs, and minimum ISK value.
   """
 
-  use WandererKillsWeb, :controller
+  use WandererKills.Api.Web, :controller
   use OpenApiSpex.ControllerSpecs
 
-  alias WandererKills.SSE.FilterParser
+  alias WandererKills.Api.Sse.FilterParser
   alias WandererKills.Core.Support.Error
   alias WandererKills.Core.Support.Utils
 
@@ -169,7 +169,7 @@ defmodule WandererKillsWeb.KillStreamController do
     ])
 
     # Also send a direct SSE test message
-    alias WandererKills.SSE.Broadcaster, as: SSEBroadcaster
+    alias WandererKills.Api.Sse.Broadcaster, as: SSEBroadcaster
     alias WandererKills.Core.Support.Utils
     system_topic = Utils.system_topic(30_000_142)
     SSEBroadcaster.broadcast_test_message(system_topic)

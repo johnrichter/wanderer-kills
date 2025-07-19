@@ -1,19 +1,19 @@
 defmodule WandererKills.Ingest.Killmails.Pipeline.Enrichment do
   @moduledoc """
   Unified enrichment stage for killmail processing.
-  
+
   This module consolidates the functionality of the old DataBuilder and Enricher
   modules into a single, more efficient stage that:
-  
+
   - Enriches victim data with character/corporation/alliance info
   - Enriches attacker data (sequential or parallel based on count)
   - Adds ship type information and names
   - Adds system information and names
   - Optimizes API calls and caching
   - Handles errors gracefully with fallbacks
-  
+
   ## Enrichment Strategy
-  
+
   - **Small killmails** (< 3 attackers): Sequential processing
   - **Large killmails** (≥ 3 attackers): Parallel processing
   - **Caching**: All ESI responses are cached to reduce API calls
@@ -21,7 +21,7 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Enrichment do
   """
 
   require Logger
-  
+
   alias WandererKills.Ingest.ESI.Client, as: EsiClient
   alias WandererKills.Ingest.Killmails.Transformations
 
@@ -43,18 +43,18 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Enrichment do
 
   @doc """
   Enriches a validated killmail with additional information from ESI.
-  
+
   ## Enrichment Process
-  
+
   1. Enrich victim with character/corporation/alliance data
   2. Enrich attackers (parallel if many, sequential if few)
   3. Add ship type information and names
   4. Add system information and names
   5. Flatten and optimize the final structure
-  
+
   ## Parameters
   - `killmail` - Validated killmail from the Validation stage
-  
+
   ## Returns
   - `{:ok, enriched_killmail}` - On successful enrichment
   - `{:error, reason}` - On enrichment failure (rarely fails completely)
@@ -63,39 +63,41 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Enrichment do
   def enrich_killmail(killmail) when is_map(killmail) do
     killmail_id = killmail["killmail_id"]
     attacker_count = length(killmail["attackers"] || [])
-    
-    Logger.debug("Starting killmail enrichment", 
+
+    Logger.debug("Starting killmail enrichment",
       killmail_id: killmail_id,
       attacker_count: attacker_count,
       parallel: attacker_count >= @min_attackers_for_parallel
     )
-    
+
     start_time = System.monotonic_time(:millisecond)
-    
-    result = 
-      killmail
+
+    result =
+      {:ok, killmail}
       |> enrich_victim()
       |> enrich_attackers()
       |> enrich_ship_information()
       |> enrich_system_information()
       |> finalize_enrichment()
-    
+
     duration = System.monotonic_time(:millisecond) - start_time
-    
+
     case result do
       {:ok, enriched} ->
-        Logger.debug("Enrichment completed successfully", 
+        Logger.debug("Enrichment completed successfully",
           killmail_id: killmail_id,
           duration_ms: duration
         )
+
         {:ok, enriched}
-      
+
       {:error, reason} = error ->
-        Logger.error("Enrichment failed", 
+        Logger.error("Enrichment failed",
           killmail_id: killmail_id,
           duration_ms: duration,
           error: reason
         )
+
         error
     end
   end
@@ -107,65 +109,69 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Enrichment do
   # Step 1: Enrich victim data
   defp enrich_victim({:ok, killmail}) do
     victim = killmail["victim"] || %{}
-    
-    enriched_victim = 
+
+    enriched_victim =
       victim
       |> enrich_character_data()
       |> enrich_corporation_data()
       |> enrich_alliance_data()
-    
+
     {:ok, Map.put(killmail, "victim", enriched_victim)}
   rescue
     error ->
-      Logger.warning("Failed to enrich victim data", 
+      Logger.warning("Failed to enrich victim data",
         killmail_id: killmail["killmail_id"],
         error: inspect(error)
       )
+
       # Don't fail the entire enrichment for victim enrichment failures
       {:ok, killmail}
   end
-  
+
   defp enrich_victim({:error, _} = error), do: error
 
   # Step 2: Enrich attackers data
   defp enrich_attackers({:ok, killmail}) do
     attackers = killmail["attackers"] || []
-    
-    enriched_attackers = 
+
+    enriched_attackers =
       if length(attackers) >= @min_attackers_for_parallel do
         enrich_attackers_parallel(attackers)
       else
         enrich_attackers_sequential(attackers)
       end
-    
+
     {:ok, Map.put(killmail, "attackers", enriched_attackers)}
   rescue
     error ->
-      Logger.warning("Failed to enrich attackers data", 
+      Logger.warning("Failed to enrich attackers data",
         killmail_id: killmail["killmail_id"],
         error: inspect(error)
       )
+
       # Don't fail the entire enrichment for attacker enrichment failures
       {:ok, killmail}
   end
-  
+
   defp enrich_attackers({:error, _} = error), do: error
 
   # Step 3: Enrich ship information
   defp enrich_ship_information({:ok, killmail}) do
-    enriched = 
+    enriched =
       killmail
       |> Transformations.enrich_with_ship_names()
       |> case do
-        {:ok, with_ship_names} -> with_ship_names
-        {:error, _} -> 
+        {:ok, with_ship_names} ->
+          with_ship_names
+
+        {:error, _} ->
           Logger.warning("Failed to enrich ship names", killmail_id: killmail["killmail_id"])
           killmail
       end
-    
+
     {:ok, enriched}
   end
-  
+
   defp enrich_ship_information({:error, _} = error), do: error
 
   # Step 4: Enrich system information  
@@ -173,21 +179,21 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Enrichment do
     {:ok, enriched} = Transformations.enrich_with_system_name(killmail)
     {:ok, enriched}
   end
-  
+
   defp enrich_system_information({:error, _} = error), do: error
 
   # Step 5: Finalize enrichment
   defp finalize_enrichment({:ok, killmail}) do
     # Flatten any nested enrichment data and ensure consistent structure
-    finalized = 
+    finalized =
       killmail
       |> flatten_enriched_data()
       |> add_computed_fields()
       |> clean_temporary_fields()
-    
+
     {:ok, finalized}
   end
-  
+
   defp finalize_enrichment({:error, _} = error), do: error
 
   # ============================================================================
@@ -196,8 +202,10 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Enrichment do
 
   defp enrich_character_data(entity) do
     case Map.get(entity, "character_id") do
-      nil -> entity
-      character_id -> 
+      nil ->
+        entity
+
+      character_id ->
         case get_character_info(character_id) do
           {:ok, character_info} -> Map.put(entity, "character", character_info)
           {:error, _} -> entity
@@ -207,7 +215,9 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Enrichment do
 
   defp enrich_corporation_data(entity) do
     case Map.get(entity, "corporation_id") do
-      nil -> entity
+      nil ->
+        entity
+
       corp_id ->
         case get_corporation_info(corp_id) do
           {:ok, corp_info} -> Map.put(entity, "corporation", corp_info)
@@ -218,11 +228,14 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Enrichment do
 
   defp enrich_alliance_data(entity) do
     case Map.get(entity, "alliance_id") do
-      nil -> entity
+      nil ->
+        entity
+
       alliance_id ->
         case get_alliance_info(alliance_id) do
           {:ok, alliance_info} -> Map.put(entity, "alliance", alliance_info)
-          {:error, _} -> entity  # Alliance is optional
+          # Alliance is optional
+          {:error, _} -> entity
         end
     end
   end
@@ -254,10 +267,13 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Enrichment do
       on_timeout: :kill_task
     )
     |> Enum.map(fn
-      {:ok, enriched_attacker} -> enriched_attacker
-      {:exit, _reason} -> 
+      {:ok, enriched_attacker} ->
+        enriched_attacker
+
+      {:exit, _reason} ->
         Logger.warning("Attacker enrichment task timed out")
-        %{}  # Return empty map for failed enrichment
+        # Return empty map for failed enrichment
+        %{}
     end)
   end
 
@@ -267,44 +283,53 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Enrichment do
 
   defp get_character_info(character_id) when is_integer(character_id) do
     case EsiClient.get_character(character_id) do
-      {:ok, character_data} -> {:ok, character_data}
-      {:error, reason} -> 
-        Logger.debug("Failed to fetch character info", 
-          character_id: character_id, 
+      {:ok, character_data} ->
+        {:ok, character_data}
+
+      {:error, reason} ->
+        Logger.debug("Failed to fetch character info",
+          character_id: character_id,
           reason: reason
         )
+
         {:error, reason}
     end
   end
-  
+
   defp get_character_info(_), do: {:error, :invalid_character_id}
 
   defp get_corporation_info(corp_id) when is_integer(corp_id) do
     case EsiClient.get_corporation(corp_id) do
-      {:ok, corp_data} -> {:ok, corp_data}
-      {:error, reason} -> 
-        Logger.debug("Failed to fetch corporation info", 
-          corporation_id: corp_id, 
+      {:ok, corp_data} ->
+        {:ok, corp_data}
+
+      {:error, reason} ->
+        Logger.debug("Failed to fetch corporation info",
+          corporation_id: corp_id,
           reason: reason
         )
+
         {:error, reason}
     end
   end
-  
+
   defp get_corporation_info(_), do: {:error, :invalid_corporation_id}
 
   defp get_alliance_info(alliance_id) when is_integer(alliance_id) do
     case EsiClient.get_alliance(alliance_id) do
-      {:ok, alliance_data} -> {:ok, alliance_data}
-      {:error, reason} -> 
-        Logger.debug("Failed to fetch alliance info", 
-          alliance_id: alliance_id, 
+      {:ok, alliance_data} ->
+        {:ok, alliance_data}
+
+      {:error, reason} ->
+        Logger.debug("Failed to fetch alliance info",
+          alliance_id: alliance_id,
           reason: reason
         )
+
         {:error, reason}
     end
   end
-  
+
   defp get_alliance_info(_), do: {:error, :invalid_alliance_id}
 
   # ============================================================================
@@ -321,29 +346,29 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Enrichment do
 
   defp flatten_victim_data(killmail) do
     victim = killmail["victim"] || %{}
-    
+
     # Move character name to top level for easier access
-    flattened_victim = 
+    flattened_victim =
       case get_in(victim, ["character", "name"]) do
         nil -> victim
         name -> Map.put(victim, "character_name", name)
       end
-    
+
     Map.put(killmail, "victim", flattened_victim)
   end
 
   defp flatten_attackers_data(killmail) do
     attackers = killmail["attackers"] || []
-    
+
     # Add character names to top level for easier access
-    flattened_attackers = 
+    flattened_attackers =
       Enum.map(attackers, fn attacker ->
         case get_in(attacker, ["character", "name"]) do
           nil -> attacker
           name -> Map.put(attacker, "character_name", name)
         end
       end)
-    
+
     Map.put(killmail, "attackers", flattened_attackers)
   end
 
@@ -356,10 +381,10 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Enrichment do
   end
 
   defp add_final_blow_attacker(killmail) do
-    final_blow = 
+    final_blow =
       killmail["attackers"]
       |> Enum.find(&Map.get(&1, "final_blow", false))
-    
+
     case final_blow do
       nil -> killmail
       attacker -> Map.put(killmail, "final_blow_attacker", attacker)
@@ -367,16 +392,17 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Enrichment do
   end
 
   defp add_damage_statistics(killmail) do
-    total_damage = 
+    total_damage =
       killmail["attackers"]
       |> Enum.map(&Map.get(&1, "damage_done", 0))
       |> Enum.sum()
-    
+
     Map.put(killmail, "total_damage", total_damage)
   end
 
   defp add_involved_parties_count(killmail) do
-    involved_count = length(killmail["attackers"] || []) + 1  # +1 for victim
+    # +1 for victim
+    involved_count = length(killmail["attackers"] || []) + 1
     Map.put(killmail, "involved_parties", involved_count)
   end
 

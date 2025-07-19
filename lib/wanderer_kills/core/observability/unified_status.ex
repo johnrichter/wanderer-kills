@@ -274,48 +274,44 @@ defmodule WandererKills.Core.Observability.UnifiedStatus do
 
   defp collect_cache_metrics do
     # Get size directly first, as it's more reliable
-    cache_size =
-      case Cache.size() do
-        {:ok, size} -> size
-        _ -> 0
-      end
+    cache_size = Cache.size()
 
-    case Cache.stats() do
-      {:ok, stats} ->
-        # Use actual cache size instead of stats size
-        size = cache_size
-        hits = Map.get(stats, :hits, 0)
-        misses = Map.get(stats, :misses, 0)
-        evictions = Map.get(stats, :evictions, 0)
-        expirations = Map.get(stats, :expirations, 0)
+    stats = Cache.stats()
 
-        %{
-          size: size,
-          memory_mb: Float.round(Map.get(stats, :memory_bytes, size * 1024) / 1_048_576, 1),
-          hit_rate: hit_rate(hits, misses),
-          miss_rate: hit_rate(misses, hits),
-          evictions: evictions,
-          expirations: expirations,
-          # Actionable metrics
-          eviction_rate: eviction_rate(evictions, size),
-          cache_efficiency: cache_efficiency(hits, misses, evictions),
-          operations_total: hits + misses,
-          operations_per_minute: calculate_per_minute_rate(hits + misses)
-        }
+    if stats != %{} do
+      # Use actual cache size instead of stats size
+      size = cache_size
+      hits = Map.get(stats, :hits, 0)
+      misses = Map.get(stats, :misses, 0)
+      evictions = Map.get(stats, :evictions, 0)
+      expirations = Map.get(stats, :expirations, 0)
 
-      _ ->
-        %{
-          size: cache_size,
-          memory_mb: Float.round(cache_size * 1024 / 1_048_576, 1),
-          hit_rate: 0.0,
-          miss_rate: 0.0,
-          evictions: 0,
-          expirations: 0,
-          eviction_rate: 0.0,
-          cache_efficiency: 0.0,
-          operations_total: 0,
-          operations_per_minute: 0
-        }
+      %{
+        size: size,
+        memory_mb: Float.round(Map.get(stats, :memory_bytes, size * 1024) / 1_048_576, 1),
+        hit_rate: hit_rate(hits, misses),
+        miss_rate: hit_rate(misses, hits),
+        evictions: evictions,
+        expirations: expirations,
+        # Actionable metrics
+        eviction_rate: eviction_rate(evictions, size),
+        cache_efficiency: cache_efficiency(hits, misses, evictions),
+        operations_total: hits + misses,
+        operations_per_minute: calculate_per_minute_rate(hits + misses)
+      }
+    else
+      %{
+        size: cache_size,
+        memory_mb: Float.round(cache_size * 1024 / 1_048_576, 1),
+        hit_rate: 0.0,
+        miss_rate: 0.0,
+        evictions: 0,
+        expirations: 0,
+        eviction_rate: 0.0,
+        cache_efficiency: 0.0,
+        operations_total: 0,
+        operations_per_minute: 0
+      }
     end
   end
 
@@ -392,7 +388,7 @@ defmodule WandererKills.Core.Observability.UnifiedStatus do
 
   defp collect_preload_metrics do
     # Get subscription manager stats if available
-    sub_stats = safe_apply(WandererKills.Subs.SubscriptionManager, :get_stats, [], %{})
+    sub_stats = safe_apply(WandererKills.Api.Subs.SubscriptionManager, :get_stats, [], %{})
 
     # Get telemetry metrics for webhook/preload tracking
     telemetry_metrics =

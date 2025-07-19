@@ -19,7 +19,7 @@ defmodule WandererKills.Ingest.RedisQ do
   alias WandererKills.Ingest.ESI.Client, as: EsiClient
   alias WandererKills.Ingest.Http.Client, as: HttpClient
   alias WandererKills.Ingest.Killmails.UnifiedProcessor
-  alias WandererKills.Subs.SubscriptionManager
+  alias WandererKills.Api.Subs.SubscriptionManager
 
   @user_agent "(wanderer-kills@proton.me; +https://github.com/wanderer-industries/wanderer-kills)"
 
@@ -556,7 +556,7 @@ defmodule WandererKills.Ingest.RedisQ do
     ])
 
     # Also broadcast to PubSub topics for SSE and WebSocket channels
-    alias WandererKills.Subs.Subscriptions.Broadcaster
+    alias WandererKills.Api.Subs.Subscriptions.Broadcaster
     Broadcaster.broadcast_killmail_update(system_id, [killmail_map])
 
     # Also broadcast kill count update (increment by 1)

@@ -43,20 +43,20 @@ defmodule WandererKills.Ingest.ESI.Client do
   @impl true
   def get_character(character_id) when is_integer(character_id) do
     case Cache.get_character(character_id) do
-      {:ok, character_data} -> 
+      {:ok, character_data} ->
         {:ok, character_data}
-      
+
       {:error, %Error{type: :not_found}} ->
         case fetch_from_api(:character, character_id) do
-          {:ok, data} ->
+          %{} = data ->
             Cache.put_character(character_id, data)
             {:ok, data}
-          
-          {:error, reason} -> 
+
+          {:error, reason} ->
             {:error, reason}
         end
-      
-      {:error, reason} -> 
+
+      {:error, reason} ->
         {:error, reason}
     end
   end
@@ -69,20 +69,20 @@ defmodule WandererKills.Ingest.ESI.Client do
   @impl true
   def get_corporation(corporation_id) when is_integer(corporation_id) do
     case Cache.get_corporation(corporation_id) do
-      {:ok, corp_data} -> 
+      {:ok, corp_data} ->
         {:ok, corp_data}
-      
+
       {:error, %Error{type: :not_found}} ->
         case fetch_from_api(:corporation, corporation_id) do
-          {:ok, data} ->
+          %{} = data ->
             Cache.put_corporation(corporation_id, data)
             {:ok, data}
-          
-          {:error, reason} -> 
+
+          {:error, reason} ->
             {:error, reason}
         end
-      
-      {:error, reason} -> 
+
+      {:error, reason} ->
         {:error, reason}
     end
   end
@@ -95,20 +95,20 @@ defmodule WandererKills.Ingest.ESI.Client do
   @impl true
   def get_alliance(alliance_id) when is_integer(alliance_id) do
     case Cache.get_alliance(alliance_id) do
-      {:ok, alliance_data} -> 
+      {:ok, alliance_data} ->
         {:ok, alliance_data}
-      
+
       {:error, %Error{type: :not_found}} ->
         case fetch_from_api(:alliance, alliance_id) do
-          {:ok, data} ->
+          %{} = data ->
             Cache.put_alliance(alliance_id, data)
             {:ok, data}
-          
-          {:error, reason} -> 
+
+          {:error, reason} ->
             {:error, reason}
         end
-      
-      {:error, reason} -> 
+
+      {:error, reason} ->
         {:error, reason}
     end
   end
@@ -121,20 +121,20 @@ defmodule WandererKills.Ingest.ESI.Client do
   @impl true
   def get_type(type_id) when is_integer(type_id) do
     case Cache.get_ship_type(type_id) do
-      {:ok, type_data} -> 
+      {:ok, type_data} ->
         {:ok, type_data}
-      
+
       {:error, %Error{type: :not_found}} ->
         case fetch_from_api(:type, type_id) do
-          {:ok, data} ->
+          %{} = data ->
             Cache.put_ship_type(type_id, data)
             {:ok, data}
-          
-          {:error, reason} -> 
+
+          {:error, reason} ->
             {:error, reason}
         end
-      
-      {:error, reason} -> 
+
+      {:error, reason} ->
         {:error, reason}
     end
   end
@@ -147,20 +147,20 @@ defmodule WandererKills.Ingest.ESI.Client do
   @impl true
   def get_group(group_id) when is_integer(group_id) do
     case Cache.get(:esi_data, "group:#{group_id}") do
-      {:ok, group_data} -> 
+      {:ok, group_data} ->
         {:ok, group_data}
-      
+
       {:error, %Error{type: :not_found}} ->
         case fetch_from_api(:group, group_id) do
-          {:ok, data} ->
+          %{} = data ->
             Cache.put(:esi_data, "group:#{group_id}", data)
             {:ok, data}
-          
-          {:error, reason} -> 
+
+          {:error, reason} ->
             {:error, reason}
         end
-      
-      {:error, reason} -> 
+
+      {:error, reason} ->
         {:error, reason}
     end
   end

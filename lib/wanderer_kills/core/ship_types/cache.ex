@@ -156,6 +156,8 @@ defmodule WandererKills.Core.ShipTypes.Cache do
       {:ok, count} = put_ship_types_batch(ship_types_list)
       Logger.debug("Cache warming complete: #{count} ship types cached")
       {:ok, count}
+    else
+      {:error, _} = error -> error
     end
   end
 

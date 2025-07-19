@@ -7,7 +7,7 @@ defmodule WandererKills.UnifiedTestCase do
 
   ```elixir
   use WandererKills.UnifiedTestCase
-  
+
   # Or with options:
   use WandererKills.UnifiedTestCase,
     async: true,
@@ -33,11 +33,11 @@ defmodule WandererKills.UnifiedTestCase do
     # Extract options with defaults
     test_type = Keyword.get(options, :type, :unit)
     async = Keyword.get(options, :async, true)
-    
+
     # Default mocks to true for unit/integration tests, false for conn/channel
     default_mocks = test_type not in [:conn, :channel]
     setup_mocks = Keyword.get(options, :mocks, default_mocks)
-    
+
     clear_indexes = Keyword.get(options, :clear_indexes, false)
     clear_subscriptions = Keyword.get(options, :clear_subscriptions, false)
     clear_caches = Keyword.get(options, :clear_caches, true)
@@ -58,13 +58,13 @@ defmodule WandererKills.UnifiedTestCase do
       # Type-specific imports and setup
       case unquote(test_type) do
         :conn ->
-          @endpoint WandererKillsWeb.Endpoint
+          @endpoint WandererKills.Api.Web.Endpoint
           import Plug.Conn
           import Phoenix.ConnTest
           import WandererKills.UnifiedTestCase
 
         :channel ->
-          @endpoint WandererKillsWeb.Endpoint
+          @endpoint WandererKills.Api.Web.Endpoint
           import Phoenix.ChannelTest
           import WandererKills.UnifiedTestCase
 
@@ -98,8 +98,8 @@ defmodule WandererKills.UnifiedTestCase do
   Unified setup function that configures the test environment based on options.
   """
   def setup_test_environment(context, opts) do
-    alias WandererKills.Subs.SubscriptionManager
-    alias WandererKills.Subs.Subscriptions.{CharacterIndex, SystemIndex}
+    alias WandererKills.Api.Subs.SubscriptionManager
+    alias WandererKills.Api.Subs.Subscriptions.{CharacterIndex, SystemIndex}
 
     # Set Mox to private mode
     Mox.set_mox_private()

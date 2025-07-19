@@ -90,9 +90,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
     url = "#{base_url()}/killID/#{killmail_id}/"
 
     request_opts =
-      IngestHttpClient.build_zkb_request_opts(
-        params: [no_items: true]
-      )
+      IngestHttpClient.build_zkb_request_opts(params: [no_items: true])
 
     request_opts = Keyword.put(request_opts, :operation, :fetch_killmail)
 
@@ -308,9 +306,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
     url = "#{base_url()}/#{entity_type}/#{entity_id}/"
 
     request_opts =
-      IngestHttpClient.build_zkb_request_opts(
-        params: [no_items: true]
-      )
+      IngestHttpClient.build_zkb_request_opts(params: [no_items: true])
 
     operation_atom =
       case entity_type do

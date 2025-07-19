@@ -279,12 +279,14 @@ defmodule WandererKills.Core.ShipTypes.CSV do
          {:ok, types} <- parse_types_file(types_path),
          {:ok, ship_types_map} <- build_ship_types_map(types, groups) do
       {:ok, ship_types_map}
+    else
+      {:error, _} = error -> error
     end
   end
 
   @spec parse_groups_file(String.t()) :: {:ok, map()} | {:error, Error.t()}
   defp parse_groups_file(groups_path) do
-    with {:ok, %{ship_groups: groups, stats: _stats}} <- DataProcessor.process_ship_groups(groups_path) do
+    with {:ok, groups} <- DataProcessor.process_ship_groups(groups_path) do
       {:ok, build_groups_map(groups)}
     end
   end
@@ -295,6 +297,7 @@ defmodule WandererKills.Core.ShipTypes.CSV do
       {:ok, %{ship_types: types_map, stats: _stats}} ->
         # Convert map values to list
         {:ok, Map.values(types_map)}
+
       error ->
         error
     end
@@ -303,7 +306,7 @@ defmodule WandererKills.Core.ShipTypes.CSV do
   @spec build_groups_map(map()) :: map()
   defp build_groups_map(groups_map) when is_map(groups_map) do
     valid_group_ids = DataProcessor.get_valid_ship_group_ids()
-    
+
     groups_map
     |> Enum.reduce(%{}, fn {group_id, group}, acc ->
       if group_id in valid_group_ids do
@@ -317,7 +320,7 @@ defmodule WandererKills.Core.ShipTypes.CSV do
   @spec build_ship_types_map(list(), map()) :: {:ok, map()}
   defp build_ship_types_map(types, groups_map) do
     valid_group_ids = DataProcessor.get_valid_ship_group_ids()
-    
+
     ship_types_map =
       types
       |> Enum.filter(fn type -> type.group_id in valid_group_ids end)

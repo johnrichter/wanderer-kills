@@ -52,16 +52,17 @@ defmodule WandererKills.HeadlessTestCase do
     Process.put(:test_unique_id, test_id)
 
     # Clear any existing processes and caches if helper is available
-    if Code.ensure_loaded?(WandererKills.Test.CacheHelpers) do
-      alias WandererKills.Test.CacheHelpers
-      CacheHelpers.clear_all_caches()
+    if Code.ensure_loaded?(WandererKills.TestHelpers) do
+      alias WandererKills.TestHelpers
+      TestHelpers.clear_all_caches()
     end
 
     # Clean up unique test tables on exit
     on_exit(fn ->
-      if Code.ensure_loaded?(WandererKills.Test.EtsHelpers) do
-        alias WandererKills.Test.EtsHelpers
-        EtsHelpers.cleanup_test_tables(test_id)
+      # Simple cleanup - just clear any test-specific data
+      if Code.ensure_loaded?(WandererKills.TestHelpers) do
+        alias WandererKills.TestHelpers
+        TestHelpers.clear_all_caches()
       end
     end)
 

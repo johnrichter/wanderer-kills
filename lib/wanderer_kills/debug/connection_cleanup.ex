@@ -4,7 +4,7 @@ defmodule WandererKills.Debug.ConnectionCleanup do
   """
 
   alias WandererKills.Core.Observability.WebSocketStats
-  alias WandererKills.Subs.SubscriptionManager
+  alias WandererKills.Api.Subs.SubscriptionManager
   require Logger
 
   @doc """
@@ -191,7 +191,7 @@ defmodule WandererKills.Debug.ConnectionCleanup do
         info
         |> Keyword.get(:dictionary, [])
         |> Enum.any?(fn
-          {:"$initial_call", {WandererKillsWeb.KillmailChannel, _, _}} -> true
+          {:"$initial_call", {WandererKills.Api.Channels.KillmailChannel, _, _}} -> true
           _ -> false
         end)
     end

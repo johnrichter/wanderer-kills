@@ -53,17 +53,17 @@ defmodule WandererKills.Api.Web.HealthController do
   @spec status(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def status(conn, _params) do
     status = UnifiedStatus.get_status()
-    
+
     # Format response similar to what Status.get_service_status() would have returned
     response = %{
       metrics: status,
       summary: build_status_summary(status),
       timestamp: DateTime.utc_now() |> DateTime.to_iso8601()
     }
-    
+
     json(conn, response)
   end
-  
+
   defp build_status_summary(metrics) do
     %{
       api_requests_per_minute:

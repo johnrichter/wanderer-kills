@@ -31,7 +31,7 @@ defmodule WandererKills.Core.ShipTypes.Info do
         case fetch_from_esi(type_id) do
           {:ok, data} = result ->
             # Cache the result for future use
-            Cache.put(:ship_types, type_id, data)
+            Cache.put(:esi_data, "ship_type:#{type_id}", data)
             result
 
           error ->

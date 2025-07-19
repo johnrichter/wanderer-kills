@@ -1,25 +1,25 @@
 defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
   @moduledoc """
   Unified validation and parsing stage for killmail processing.
-  
+
   This module consolidates the functionality of the old Parser and Validator
   modules into a single, more efficient stage that:
-  
+
   - Validates killmail structure and required fields
   - Normalizes field names and data formats
   - Validates timestamps and applies cutoff filtering
   - Merges ESI and zKB data when needed
   - Provides clear error messages and logging
-  
+
   ## New 3-Stage Pipeline
-  
+
   1. **Validation** (this module) - Parse, validate, normalize
   2. **Enrichment** - Enrich with ESI data and ship info
   3. **Storage** - Store and broadcast
   """
 
   require Logger
-  
+
   alias WandererKills.Core.Support.Error
   alias WandererKills.Ingest.Killmails.{TimeFilters, Transformations}
   alias WandererKills.Ingest.Killmails.Pipeline.ESIFetcher
@@ -36,11 +36,11 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
 
   @doc """
   Validates and processes a full killmail with all required data.
-  
+
   ## Parameters
   - `killmail` - Complete killmail data (ESI + zKB)
   - `cutoff_time` - DateTime cutoff for filtering old killmails
-  
+
   ## Returns
   - `{:ok, validated_killmail}` - On successful validation
   - `{:ok, :kill_older}` - When killmail is older than cutoff
@@ -49,13 +49,13 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
   @spec validate_full_killmail(killmail(), DateTime.t()) :: validation_result()
   def validate_full_killmail(killmail, cutoff_time) when is_map(killmail) do
     killmail_id = Transformations.get_killmail_id(killmail)
-    
-    Logger.debug("Validating full killmail", 
+
+    Logger.debug("Validating full killmail",
       killmail_id: killmail_id,
       has_victim: Map.has_key?(killmail, "victim"),
       has_attackers: Map.has_key?(killmail, "attackers")
     )
-    
+
     killmail
     |> normalize_killmail_data()
     |> validate_structure()
@@ -66,11 +66,11 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
 
   @doc """
   Validates and processes a partial killmail, fetching full data from ESI.
-  
+
   ## Parameters
   - `partial` - Partial killmail with killmail_id and zkb data
   - `cutoff_time` - DateTime cutoff for filtering old killmails
-  
+
   ## Returns
   - `{:ok, validated_killmail}` - On successful validation
   - `{:ok, :kill_older}` - When killmail is older than cutoff
@@ -81,12 +81,12 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
     case extract_partial_info(partial) do
       {:ok, {killmail_id, zkb_data}} ->
         Logger.debug("Validating partial killmail", killmail_id: killmail_id)
-        
+
         with {:ok, esi_data} <- fetch_full_data(killmail_id, zkb_data),
              {:ok, merged} <- merge_killmail_data(esi_data, partial) do
           validate_full_killmail(merged, cutoff_time)
         end
-      
+
       {:error, reason} ->
         {:error, reason}
     end
@@ -94,11 +94,11 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
 
   @doc """
   Merges ESI killmail data with zKB metadata.
-  
+
   ## Parameters
   - `esi_data` - Full killmail data from ESI
   - `zkb_data` - zKB metadata (can be partial killmail or just zkb section)
-  
+
   ## Returns
   - `{:ok, merged_killmail}` - On successful merge
   - `{:error, reason}` - On merge failure
@@ -106,17 +106,17 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
   @spec merge_killmail_data(map(), map()) :: {:ok, map()} | {:error, Error.t()}
   def merge_killmail_data(esi_data, zkb_data) when is_map(esi_data) and is_map(zkb_data) do
     zkb_section = extract_zkb_section(zkb_data)
-    
+
     case validate_merge_data(esi_data, zkb_section) do
       :ok ->
-        merged = 
+        merged =
           esi_data
           |> Transformations.normalize_field_names()
           |> Map.put("zkb", zkb_section)
           |> ensure_kill_time()
-        
+
         {:ok, merged}
-      
+
       {:error, reason} ->
         {:error, reason}
     end
@@ -135,13 +135,13 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
   # Step 2: Validate required structure
   defp validate_structure({:continue, killmail}) do
     case check_required_fields(killmail) do
-      :ok -> 
+      :ok ->
         case validate_field_types(killmail) do
           :ok -> {:continue, killmail}
           {:error, reason} -> {:error, reason}
         end
-      
-      {:error, reason} -> 
+
+      {:error, reason} ->
         {:error, reason}
     end
   end
@@ -154,12 +154,15 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
           {:ok, time_validated} -> {:continue, time_validated}
           {:error, reason} -> {:error, reason}
         end
-      
-      {:error, :kill_too_old} ->
+
+      {:error, %Error{type: :kill_too_old}} ->
         {:kill_older, killmail}
+
+      {:error, _} = error ->
+        error
     end
   end
-  
+
   defp validate_time_and_cutoff({:error, _} = error, _), do: error
 
   # Step 4: Build final validated structure
@@ -175,17 +178,18 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
       "total_value" => get_in(killmail, ["zkb", "totalValue"]) || 0,
       "npc" => get_in(killmail, ["zkb", "npc"]) || false
     }
-    
+
     {:ok, structured}
   rescue
     error ->
-      Logger.error("Failed to build killmail structure", 
+      Logger.error("Failed to build killmail structure",
         error: inspect(error),
         killmail_id: killmail["killmail_id"]
       )
+
       {:error, Error.killmail_error(:build_failed, "Failed to build killmail structure")}
   end
-  
+
   defp build_final_structure({:kill_older, _}), do: {:kill_older}
   defp build_final_structure({:error, _} = error), do: error
 
@@ -200,12 +204,17 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
 
   defp check_required_fields(killmail) do
     missing_fields = Enum.reject(@required_fields, &Map.has_key?(killmail, &1))
-    
+
     case missing_fields do
-      [] -> :ok
-      fields -> 
-        {:error, Error.validation_error(:missing_fields, 
-          "Missing required fields: #{Enum.join(fields, ", ")}")}
+      [] ->
+        :ok
+
+      fields ->
+        {:error,
+         Error.validation_error(
+           :missing_fields,
+           "Missing required fields: #{Enum.join(fields, ", ")}"
+         )}
     end
   end
 
@@ -216,7 +225,7 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
       validate_victim(killmail["victim"]),
       validate_attackers(killmail["attackers"])
     ]
-    
+
     case Enum.find(validations, &(elem(&1, 0) == :error)) do
       nil -> :ok
       {:error, reason} -> {:error, reason}
@@ -224,22 +233,31 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
   end
 
   defp validate_killmail_id(id) when is_integer(id) and id > 0, do: :ok
-  defp validate_killmail_id(_), do: {:error, Error.validation_error(:invalid_killmail_id, "Invalid killmail ID")}
+
+  defp validate_killmail_id(_),
+    do: {:error, Error.validation_error(:invalid_killmail_id, "Invalid killmail ID")}
 
   defp validate_system_id(id) when is_integer(id) and id > 0, do: :ok
-  defp validate_system_id(_), do: {:error, Error.validation_error(:invalid_system_id, "Invalid system ID")}
+
+  defp validate_system_id(_),
+    do: {:error, Error.validation_error(:invalid_system_id, "Invalid system ID")}
 
   defp validate_victim(victim) when is_map(victim) do
     if Map.has_key?(victim, "character_id") or Map.has_key?(victim, "ship_type_id") do
       :ok
     else
-      {:error, Error.validation_error(:invalid_victim, "Victim must have character_id or ship_type_id")}
+      {:error,
+       Error.validation_error(:invalid_victim, "Victim must have character_id or ship_type_id")}
     end
   end
-  defp validate_victim(_), do: {:error, Error.validation_error(:invalid_victim, "Victim must be a map")}
+
+  defp validate_victim(_),
+    do: {:error, Error.validation_error(:invalid_victim, "Victim must be a map")}
 
   defp validate_attackers(attackers) when is_list(attackers) and length(attackers) > 0, do: :ok
-  defp validate_attackers(_), do: {:error, Error.validation_error(:invalid_attackers, "Attackers must be a non-empty list")}
+
+  defp validate_attackers(_),
+    do: {:error, Error.validation_error(:invalid_attackers, "Attackers must be a non-empty list")}
 
   # ============================================================================
   # Private Helper Functions - Time Handling
@@ -247,20 +265,20 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
 
   defp parse_and_validate_time(killmail) do
     kill_time = killmail["kill_time"] || killmail["killmail_time"]
-    
+
     case kill_time do
       time when is_binary(time) ->
         case DateTime.from_iso8601(time) do
           {:ok, _parsed_time, _} ->
             {:ok, Map.put(killmail, "kill_time", time)}
-          
+
           {:error, _} ->
             {:error, Error.validation_error(:invalid_time_format, "Invalid time format")}
         end
-      
+
       nil ->
         {:error, Error.validation_error(:missing_time, "Killmail time is required")}
-      
+
       _ ->
         {:error, Error.validation_error(:invalid_time_type, "Killmail time must be a string")}
     end
@@ -270,21 +288,24 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
   # Private Helper Functions - Partial Killmail Processing
   # ============================================================================
 
-  defp extract_partial_info(%{"killmail_id" => id, "zkb" => zkb}) 
-    when is_integer(id) and is_map(zkb) do
+  defp extract_partial_info(%{"killmail_id" => id, "zkb" => zkb})
+       when is_integer(id) and is_map(zkb) do
     {:ok, {id, zkb}}
   end
-  
+
   defp extract_partial_info(_) do
-    {:error, Error.killmail_error(:invalid_partial_format, 
-      "Partial killmail must have killmail_id and zkb fields")}
+    {:error,
+     Error.killmail_error(
+       :invalid_partial_format,
+       "Partial killmail must have killmail_id and zkb fields"
+     )}
   end
 
   defp fetch_full_data(killmail_id, zkb_data) do
     case Map.get(zkb_data, "hash") do
       hash when is_binary(hash) ->
         ESIFetcher.fetch_full_killmail(killmail_id, zkb_data)
-      
+
       _ ->
         {:error, Error.killmail_error(:missing_hash, "zKB data missing hash for ESI fetch")}
     end
@@ -296,7 +317,7 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
   defp validate_merge_data(%{"killmail_id" => id}, zkb) when is_integer(id) and is_map(zkb) do
     :ok
   end
-  
+
   defp validate_merge_data(_, _) do
     {:error, Error.killmail_error(:invalid_merge_data, "Invalid data for merge operation")}
   end
@@ -305,11 +326,12 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
     case killmail["kill_time"] || killmail["killmail_time"] do
       nil ->
         {:error, Error.killmail_error(:missing_kill_time, "Kill time not found after merge")}
-      
+
       time ->
         killmail
         |> Map.put("kill_time", time)
-        |> Map.delete("killmail_time")  # Normalize to kill_time
+        # Normalize to kill_time
+        |> Map.delete("killmail_time")
     end
   end
 end

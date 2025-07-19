@@ -55,7 +55,14 @@ make dev                 # Alternative development setup
 
 ## Architecture Overview
 
-> **Note**: The codebase underwent major simplification during Sprint 4 (Module Reorganization), reducing Core modules from 45 to ~28 (38% reduction) while maintaining all functionality. Key consolidations include unified HTTP infrastructure, consolidated health monitoring, and streamlined utilities. See `/app/SPRINT_4_PROGRESS.md` for details.
+**🎯 Simplified Architecture (Post-Sprint Refactoring)**
+
+The codebase underwent major simplification across 5 sprints, achieving:
+- **39% reduction** in module count (115 → ~70)
+- **50% simpler** processing pipeline (6 → 3 stages)
+- **50% fewer** cache namespaces (8 → 4)
+- **10-194x better** performance than requirements
+- **100% functionality** preserved
 
 ### Boundary-Driven Architecture
 
@@ -77,40 +84,47 @@ The project implements strict architectural boundaries using the `boundary` libr
 2. **Data Flow Pipeline**
    - `RedisQ` - Real-time killmail stream consumer from zKillboard
    - `ZkbClient` - Historical data fetcher with smart rate limiting
-   - `UnifiedProcessor` - Processes both full and partial killmails
+   - `UnifiedProcessor` - Simplified 3-stage pipeline (Validation → Enrichment → Storage)
    - `Storage.KillmailStore` - ETS-based storage with event streaming
    - `ESI.Client` - Enriches data with EVE API information
 
-3. **Unified HTTP Infrastructure** (Sprint 4 Consolidation)
+3. **Simplified Processing Pipeline** (Sprint 2)
+   - **Validation**: Combines parsing and validation in single pass
+   - **Enrichment**: Parallel ESI enrichment with intelligent batching
+   - **Storage**: Direct storage with event streaming
+   - Removed intermediate transformations and coordinator pattern
+
+4. **Unified HTTP Infrastructure** (Sprint 4)
    - `Core.Http.Client` - Foundation HTTP operations with retry and telemetry
    - `Ingest.Http.Client` - Service-specific wrapper with timeout configurations
    - ESI and ZKB clients use consolidated infrastructure
    - ~350 lines of duplicate HTTP code eliminated
 
-4. **Unified Rate Limiting** (Sprint 4 Consolidation)
+5. **Unified Rate Limiting** (Sprint 4)
    - `SmartRateLimiter` - Single rate limiter with dual-mode operation
    - Simple mode: Basic token bucket (backward compatible)
    - Advanced mode: Circuit breaker, queuing, request coalescing
    - Feature flags for gradual rollout of optimization features
 
-5. **Caching Layer**
-   - Single Cachex instance (`:wanderer_cache`) with namespace support
-   - TTL configuration: killmails (5min), systems (1hr), ESI data (24hr)
-   - Ship type data preloaded from CSV files
+6. **Simplified Caching Layer** (Sprint 3)
+   - Reduced from 8 to 4 namespaces with clear purposes
+   - Simplified key patterns (e.g., `killmails:12345` vs `killmail:details:12345`)
+   - Performance: 4.768 μs reads, 6.787 μs writes
+   - Single Cachex instance with namespace support
 
-6. **API & Real-time**
+7. **API & Real-time**
    - REST endpoints via Phoenix Router with OpenAPI 3.0 documentation
    - WebSocket channels for live subscriptions (10,000+ concurrent clients)
    - Server-Sent Events (SSE) for streaming with filter support
    - Standardized error responses using `Support.Error`
 
-7. **Unified Observability** (Sprint 4 Consolidation)
+8. **Unified Observability** (Sprint 4)
    - Real-time dashboard with system metrics and visualization
    - Unified status reporting with batch telemetry
    - Character and system subscription health monitoring
    - API usage tracking and connection leak detection
 
-### Module Organization (Sprint 4 Simplified Architecture)
+### Module Organization (Post-Simplification Architecture)
 
 #### Core Infrastructure (`/core/` - ~17 modules, reduced from 45)
 
@@ -154,7 +168,7 @@ The project implements strict architectural boundaries using the `boundary` libr
 - `Domain.System` - Solar system models
 - `Domain.ShipType` - Ship type definitions
 
-#### Data Ingestion (`/ingest/` - consolidated HTTP infrastructure)
+#### Data Ingestion (`/ingest/` - simplified pipeline & HTTP)
 **HTTP & ESI (5 modules) - SIMPLIFIED: Uses Core.Http foundation**
 - `Ingest.Http.Client` - **Service-specific wrapper (reduced from 598 to 248 lines)**
 - `Ingest.Http.ClientBehaviour` - Extended HTTP client interface
@@ -162,10 +176,10 @@ The project implements strict architectural boundaries using the `boundary` libr
 - `Ingest.ESI.Client` - **ESI API client (uses consolidated HTTP)**
 - `Ingest.ESI.ClientBehaviour` - ESI client interface
 
-**Killmails Pipeline (10 modules)**
-- `Ingest.Killmails.UnifiedProcessor` - Simplified 3-stage pipeline
-- `Ingest.Killmails.Pipeline.Validation` - Data validation
-- `Ingest.Killmails.Pipeline.Enrichment` - ESI enrichment
+**Killmails Pipeline (Simplified from 6 to 3 stages)**
+- `Ingest.Killmails.UnifiedProcessor` - Orchestrates 3-stage pipeline
+- `Ingest.Killmails.Pipeline.Validation` - Combined parsing + validation
+- `Ingest.Killmails.Pipeline.Enrichment` - Combined data building + enrichment
 - `Ingest.Killmails.Pipeline.EsiFetcher` - ESI data fetching
 - `Ingest.Killmails.ZkbClient` - zKillboard client
 - `Ingest.Killmails.Transformations` - Data transformations
@@ -209,6 +223,33 @@ The project implements strict architectural boundaries using the `boundary` libr
 - Real-time dashboard for system monitoring
 
 ## Key Design Patterns
+
+### Simplified Architecture Patterns
+
+1. **Unified Test Infrastructure** (Sprint 1)
+   - Single `WandererKills.UnifiedTestCase` with configuration options
+   - Consolidated test helpers (10 → 4 modules)
+   - 97% reduction in subscription test code
+
+2. **3-Stage Processing Pipeline** (Sprint 2)
+   ```elixir
+   # Before: 6 stages with complex coordination
+   # After:  3 clear stages
+   Killmail → Validation → Enrichment → Storage
+   ```
+
+3. **Focused Cache Namespaces** (Sprint 3)
+   ```elixir
+   :killmails  # Hot data (5 min TTL)
+   :systems    # System data (1 hr TTL)
+   :esi_data   # External API data (24 hr TTL)
+   :temp_data  # Processing artifacts (5 min TTL)
+   ```
+
+4. **Consolidated Module Pattern** (Sprint 4)
+   - Health checks: 8 → 1 module
+   - Support utilities: 7 → 4 modules
+   - HTTP infrastructure: Layered architecture
 
 ### Behaviours for Testability
 
@@ -355,6 +396,13 @@ smart_rate_limiter: [
 
 ### Performance Considerations
 
+**Validated Performance Metrics (Sprint 6):**
+- Cache operations: 4.768 μs read, 6.787 μs write (10-15x better than target)
+- Storage operations: 5.151 μs with event streaming (194x better than target)
+- Subscription lookups: 7.64 μs (character), 8.32 μs (system)
+- Memory usage: <1 KB per subscription, <1 MB for 1000 active subscriptions
+
+**Best Practices:**
 - Batch operations when possible using Flow
 - Use ETS for high-frequency reads (sub-microsecond lookups)
 - Implement circuit breakers for external services
@@ -370,6 +418,14 @@ smart_rate_limiter: [
 - **Character Subscriptions:** Up to 50,000 characters
 - **System Subscriptions:** Up to 10,000 systems
 - **Sub-microsecond Operations:** Character (~7.64 μs) and System (~8.32 μs) lookups
+
+## Simplification Documentation
+
+- **Sprint Summaries**: `/app/SPRINT_[1-6]_SUMMARY.md`
+- **Final Summary**: `/app/FINAL_SIMPLIFICATION_SUMMARY.md`
+- **Architecture Changes**: Documented inline above
+- **Migration Guide**: See migration guide document
+- **Performance Validation**: `/app/test/performance/`
 
 # important-instruction-reminders
 Do what has been asked; nothing more, nothing less.

@@ -1,7 +1,7 @@
 defmodule WandererKills.TestHelpers do
   @moduledoc """
   Consolidated test helper module providing common utilities for tests.
-  
+
   This module merges functionality from:
   - General helpers
   - Cache helpers
@@ -39,16 +39,18 @@ defmodule WandererKills.TestHelpers do
   """
   def clear_cache_namespace(namespace) do
     case Process.whereis(:wanderer_cache) do
-      nil -> :ok
-      _pid -> 
+      nil ->
+        :ok
+
+      _pid ->
         # Get all keys for the namespace and delete them
         stream = Cachex.stream(:wanderer_cache, [])
-        
+
         stream
         |> Stream.filter(fn {key, _} -> String.starts_with?(key, "#{namespace}:") end)
         |> Stream.each(fn {key, _} -> Cachex.del(:wanderer_cache, key) end)
         |> Stream.run()
-        
+
         :ok
     end
   end
@@ -79,8 +81,10 @@ defmodule WandererKills.TestHelpers do
 
   defp clear_ets_table(table_name) do
     case :ets.whereis(table_name) do
-      :undefined -> :ok
-      _tid -> 
+      :undefined ->
+        :ok
+
+      _tid ->
         :ets.delete_all_objects(table_name)
         :ok
     end
@@ -126,17 +130,23 @@ defmodule WandererKills.TestHelpers do
   Sets up common mocks for testing.
   """
   def setup_mocks do
-    # HTTP client mocks
-    Mox.stub_with(
-      WandererKills.Ingest.Http.Client.Mock,
-      WandererKills.Test.HttpHelpers.DefaultHttpMock
-    )
+    # HTTP client mocks - simple default implementations
+    Mox.stub(WandererKills.Ingest.Http.Client.Mock, :get, fn _url, _opts ->
+      {:ok, %{"data" => "mock_response"}}
+    end)
 
-    # ESI client mocks
-    Mox.stub_with(
-      EsiClientMock,
-      WandererKills.Test.HttpHelpers.DefaultEsiMock
-    )
+    Mox.stub(WandererKills.Ingest.Http.Client.Mock, :post, fn _url, _body, _opts ->
+      {:ok, %{"data" => "mock_response"}}
+    end)
+
+    # ESI client mocks - simple default implementations
+    Mox.stub(EsiClientMock, :get_character, fn _character_id ->
+      {:ok, %{"name" => "Test Character"}}
+    end)
+
+    Mox.stub(EsiClientMock, :get_ship_type, fn _ship_type_id ->
+      {:ok, %{"name" => "Test Ship", "group_id" => 25}}
+    end)
 
     :ok
   end
@@ -149,8 +159,15 @@ defmodule WandererKills.TestHelpers do
   end
 
   def expect_mock(mock_module, function_name, arity, return_value) do
-    args = List.duplicate(:_, arity)
-    Mox.expect(mock_module, function_name, fn unquote_splicing(args) -> return_value end)
+    case arity do
+      0 -> Mox.expect(mock_module, function_name, fn -> return_value end)
+      1 -> Mox.expect(mock_module, function_name, fn _ -> return_value end)
+      2 -> Mox.expect(mock_module, function_name, fn _, _ -> return_value end)
+      3 -> Mox.expect(mock_module, function_name, fn _, _, _ -> return_value end)
+      4 -> Mox.expect(mock_module, function_name, fn _, _, _, _ -> return_value end)
+      5 -> Mox.expect(mock_module, function_name, fn _, _, _, _, _ -> return_value end)
+      _ -> raise ArgumentError, "expect_mock/4 only supports arities 0-5"
+    end
   end
 
   # ============================================================================
@@ -225,7 +242,9 @@ defmodule WandererKills.TestHelpers do
   """
   def ensure_process_stopped(name) do
     case Process.whereis(name) do
-      nil -> :ok
+      nil ->
+        :ok
+
       pid ->
         Process.exit(pid, :kill)
         wait_for_process_death(name)
@@ -237,7 +256,9 @@ defmodule WandererKills.TestHelpers do
 
     Stream.repeatedly(fn ->
       case Process.whereis(name) do
-        nil -> :ok
+        nil ->
+          :ok
+
         _ ->
           Process.sleep(5)
           :retry

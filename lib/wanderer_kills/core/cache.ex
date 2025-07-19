@@ -104,7 +104,9 @@ defmodule WandererKills.Core.Cache do
 
       {:error, reason} ->
         Logger.error("Cache delete failed", namespace: namespace, id: id, error: reason)
-        {:error, Error.cache_error(:delete_failed, "Failed to delete from cache", %{reason: reason})}
+
+        {:error,
+         Error.cache_error(:delete_failed, "Failed to delete from cache", %{reason: reason})}
     end
   end
 
@@ -210,21 +212,23 @@ defmodule WandererKills.Core.Cache do
   @doc """
   Get or set a value with a function.
   """
-  @spec get_or_set(namespace(), id(), (-> {:ok, value()} | {:error, any()})) :: {:ok, value()} | {:error, any()}
+  @spec get_or_set(namespace(), id(), (-> {:ok, value()} | {:error, any()})) ::
+          {:ok, value()} | {:error, any()}
   def get_or_set(namespace, id, fun) when is_atom(namespace) and is_function(fun, 0) do
     case get(namespace, id) do
-      {:ok, value} -> 
+      {:ok, value} ->
         {:ok, value}
-      
+
       {:error, %Error{type: :not_found}} ->
         case fun.() do
           {:ok, value} ->
             put(namespace, id, value)
             {:ok, value}
+
           {:error, reason} ->
             {:error, reason}
         end
-      
+
       {:error, reason} ->
         {:error, reason}
     end
@@ -237,12 +241,12 @@ defmodule WandererKills.Core.Cache do
   def clear_namespace(namespace) when is_atom(namespace) do
     # Get all keys for the namespace and delete them
     stream = cache_adapter().stream(@cache_name, [])
-    
+
     stream
     |> Stream.filter(fn {key, _} -> String.starts_with?(key, "#{namespace}:") end)
     |> Stream.each(fn {key, _} -> cache_adapter().del(@cache_name, key) end)
     |> Stream.run()
-    
+
     :ok
   end
 
@@ -259,7 +263,8 @@ defmodule WandererKills.Core.Cache do
   defp get_ttl(namespace) do
     case Map.get(@namespace_config, namespace) do
       %{ttl: ttl} -> ttl
-      nil -> :timer.hours(1)  # Default TTL
+      # Default TTL
+      nil -> :timer.hours(1)
     end
   end
 
@@ -300,15 +305,15 @@ defmodule WandererKills.Core.Cache do
   @spec namespace_stats(namespace()) :: map()
   def namespace_stats(namespace) when is_atom(namespace) do
     stream = cache_adapter().stream(@cache_name, [])
-    
-    {count, total_size} = 
+
+    {count, total_size} =
       stream
       |> Stream.filter(fn {key, _} -> String.starts_with?(key, "#{namespace}:") end)
       |> Enum.reduce({0, 0}, fn {_key, value}, {count, size} ->
         value_size = :erlang.external_size(value)
         {count + 1, size + value_size}
       end)
-    
+
     %{
       namespace: namespace,
       entry_count: count,

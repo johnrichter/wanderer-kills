@@ -22,7 +22,7 @@ defmodule WandererKills.Ingest.Killmails.CharacterMatcher do
 
   ## Usage in Subscriptions
 
-  This module is primarily used by the `WandererKills.Subs.Subscriptions.Filter`
+  This module is primarily used by the `WandererKills.Api.Subs.Subscriptions.Filter`
   module to determine if killmails should be delivered to character-based
   subscriptions.
   """

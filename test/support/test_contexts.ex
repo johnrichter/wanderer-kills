@@ -1,7 +1,7 @@
 defmodule WandererKills.TestContexts do
   @moduledoc """
   Consolidated test contexts and HTTP helpers.
-  
+
   This module provides shared contexts and HTTP mocking utilities for tests.
   """
 
@@ -102,56 +102,62 @@ defmodule WandererKills.TestContexts do
     @behaviour WandererKills.Ingest.ESI.ClientBehaviour
 
     def get_killmail(_killmail_id, _killmail_hash) do
-      {:ok, %{
-        "killmail_id" => 123_456,
-        "killmail_time" => DateTime.utc_now() |> DateTime.to_iso8601(),
-        "solar_system_id" => 30_000_142,
-        "victim" => %{
-          "character_id" => 12_345,
-          "ship_type_id" => 587
-        },
-        "attackers" => [
-          %{
-            "character_id" => 67_890,
-            "final_blow" => true,
-            "ship_type_id" => 29_984
-          }
-        ]
-      }}
+      {:ok,
+       %{
+         "killmail_id" => 123_456,
+         "killmail_time" => DateTime.utc_now() |> DateTime.to_iso8601(),
+         "solar_system_id" => 30_000_142,
+         "victim" => %{
+           "character_id" => 12_345,
+           "ship_type_id" => 587
+         },
+         "attackers" => [
+           %{
+             "character_id" => 67_890,
+             "final_blow" => true,
+             "ship_type_id" => 29_984
+           }
+         ]
+       }}
     end
 
     def get_character(_character_id) do
-      {:ok, %{
-        "name" => "Test Character",
-        "corporation_id" => 98_765
-      }}
+      {:ok,
+       %{
+         "name" => "Test Character",
+         "corporation_id" => 98_765
+       }}
     end
 
     def get_corporation(_corporation_id) do
-      {:ok, %{
-        "name" => "Test Corporation",
-        "alliance_id" => 54_321
-      }}
+      {:ok,
+       %{
+         "name" => "Test Corporation",
+         "alliance_id" => 54_321
+       }}
     end
 
     def get_alliance(_alliance_id) do
-      {:ok, %{
-        "name" => "Test Alliance"
-      }}
+      {:ok,
+       %{
+         "name" => "Test Alliance"
+       }}
     end
 
     def get_ship_type(_ship_type_id) do
-      {:ok, %{
-        "name" => "Test Ship",
-        "group_id" => 25
-      }}
+      {:ok,
+       %{
+         "name" => "Test Ship",
+         "group_id" => 25
+       }}
     end
 
     def get_system(_system_id) do
-      {:ok, %{
-        "name" => "Test System",
-        "constellation_id" => 12_345
-      }}
+      {:ok,
+       %{
+         "name" => "Test System",
+         "constellation_id" => 12_345
+       }}
     end
   end
 
@@ -163,37 +169,40 @@ defmodule WandererKills.TestContexts do
   Builds a successful HTTP response.
   """
   def success_response(body \\ "{}", status \\ 200) do
-    {:ok, %{
-      status: status,
-      body: body,
-      headers: [{"content-type", "application/json"}]
-    }}
+    {:ok,
+     %{
+       status: status,
+       body: body,
+       headers: [{"content-type", "application/json"}]
+     }}
   end
 
   @doc """
   Builds an error HTTP response.
   """
   def error_response(status \\ 500, message \\ "Internal Server Error") do
-    {:ok, %{
-      status: status,
-      body: %{"error" => message} |> Jason.encode!(),
-      headers: [{"content-type", "application/json"}]
-    }}
+    {:ok,
+     %{
+       status: status,
+       body: %{"error" => message} |> Jason.encode!(),
+       headers: [{"content-type", "application/json"}]
+     }}
   end
 
   @doc """
   Builds a rate limit error response.
   """
   def rate_limit_response do
-    {:ok, %{
-      status: 429,
-      body: %{"error" => "Rate limit exceeded"} |> Jason.encode!(),
-      headers: [
-        {"content-type", "application/json"},
-        {"x-esi-error-limit-remain", "0"},
-        {"x-esi-error-limit-reset", "60"}
-      ]
-    }}
+    {:ok,
+     %{
+       status: 429,
+       body: %{"error" => "Rate limit exceeded"} |> Jason.encode!(),
+       headers: [
+         {"content-type", "application/json"},
+         {"x-esi-error-limit-remain", "0"},
+         {"x-esi-error-limit-reset", "60"}
+       ]
+     }}
   end
 
   @doc """
@@ -201,7 +210,7 @@ defmodule WandererKills.TestContexts do
   """
   def zkb_killmail_response(killmail_id \\ nil) do
     id = killmail_id || TestFactory.random_killmail_id()
-    
+
     killmail = %{
       "killID" => id,
       "killmail" => TestFactory.build_killmail(id),
@@ -220,7 +229,7 @@ defmodule WandererKills.TestContexts do
   """
   def esi_killmail_response(killmail_id \\ nil) do
     id = killmail_id || TestFactory.random_killmail_id()
-    
+
     killmail = TestFactory.build_killmail(id)
     success_response(Jason.encode!(killmail))
   end
@@ -293,11 +302,11 @@ defmodule WandererKills.TestContexts do
   """
   def assert_valid_subscription_filter(filter) do
     assert is_map(filter)
-    
+
     if Map.has_key?(filter, :min_value) do
       assert is_number(filter.min_value)
     end
-    
+
     if Map.has_key?(filter, :ship_types) do
       assert is_list(filter.ship_types)
       assert Enum.all?(filter.ship_types, &is_integer/1)

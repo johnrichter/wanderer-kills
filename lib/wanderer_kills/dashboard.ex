@@ -182,8 +182,10 @@ defmodule WandererKills.Dashboard do
           metrics: %{
             hit_rate: calculate_hit_rate(cache_metrics[:operations] || %{}),
             size: cache_metrics[:size] || 0,
-            eviction_count: 0,  # Not tracked in new structure
-            expiration_count: 0  # Not tracked in new structure
+            # Not tracked in new structure
+            eviction_count: 0,
+            # Not tracked in new structure
+            expiration_count: 0
           }
         }
 
@@ -196,6 +198,7 @@ defmodule WandererKills.Dashboard do
   defp calculate_hit_rate(%{hits: hits, misses: misses}) when hits + misses > 0 do
     Float.round(hits / (hits + misses) * 100, 2)
   end
+
   defp calculate_hit_rate(_), do: 0.0
 
   defp calculate_scheduler_usage do

@@ -1,10 +1,11 @@
 defmodule WandererKills.Api.Subs.SubscriptionSupervisor do
   @moduledoc """
-  DynamicSupervisor for managing subscription worker processes.
+  Unified supervisor and registry for managing subscription worker processes.
 
-  Each subscription is supervised individually, providing fault tolerance.
-  When a subscription worker crashes, it can be restarted independently
-  without affecting other subscriptions.
+  Combines DynamicSupervisor functionality with Registry operations for
+  simplified architecture while maintaining the same fault tolerance.
+  Each subscription is supervised individually and can be restarted
+  independently without affecting other subscriptions.
   """
 
   use DynamicSupervisor
@@ -13,17 +14,28 @@ defmodule WandererKills.Api.Subs.SubscriptionSupervisor do
   alias WandererKills.Api.Subs.SubscriptionWorker
 
   @type subscription_id :: String.t()
+  @registry_name WandererKills.Api.Subs.SubscriptionRegistry
 
   # ============================================================================
   # Client API
   # ============================================================================
 
   @doc """
-  Starts the subscription supervisor.
+  Starts the subscription supervisor with integrated registry.
   """
   @spec start_link(keyword()) :: Supervisor.on_start()
   def start_link(init_args) do
-    DynamicSupervisor.start_link(__MODULE__, init_args, name: __MODULE__)
+    case Registry.start_link(keys: :unique, name: @registry_name) do
+      {:ok, _registry_pid} ->
+        DynamicSupervisor.start_link(__MODULE__, init_args, name: __MODULE__)
+
+      {:error, {:already_started, _}} ->
+        DynamicSupervisor.start_link(__MODULE__, init_args, name: __MODULE__)
+
+      error ->
+        Logger.error("[ERROR] Failed to start subscription registry: #{inspect(error)}")
+        error
+    end
   end
 
   @doc """
@@ -61,11 +73,11 @@ defmodule WandererKills.Api.Subs.SubscriptionSupervisor do
   end
 
   @doc """
-  Stops a subscription worker.
+  Stops a subscription worker using the integrated registry.
   """
   @spec stop_subscription(subscription_id()) :: :ok | {:error, :not_found}
   def stop_subscription(subscription_id) do
-    case SubscriptionWorker.lookup_subscription(subscription_id) do
+    case lookup_subscription(subscription_id) do
       {:ok, pid} ->
         DynamicSupervisor.terminate_child(__MODULE__, pid)
 
@@ -86,18 +98,28 @@ defmodule WandererKills.Api.Subs.SubscriptionSupervisor do
   end
 
   @doc """
-  Lists all running subscription workers.
+  Looks up a subscription worker process using the integrated registry.
+  """
+  @spec lookup_subscription(subscription_id()) :: {:ok, pid()} | :error
+  def lookup_subscription(subscription_id) do
+    case Registry.lookup(@registry_name, subscription_id) do
+      [{pid, _}] -> {:ok, pid}
+      [] -> :error
+    end
+  end
+
+  @doc """
+  Returns the registry name for process registration.
+  """
+  @spec registry_name() :: atom()
+  def registry_name, do: @registry_name
+
+  @doc """
+  Lists all running subscription workers using the registry.
   """
   @spec list_subscriptions() :: [subscription_id()]
   def list_subscriptions do
-    DynamicSupervisor.which_children(__MODULE__)
-    |> Enum.map(fn {_, pid, _, _} ->
-      case SubscriptionWorker.get_subscription_id(pid) do
-        {:ok, subscription_id} -> subscription_id
-        _ -> nil
-      end
-    end)
-    |> Enum.filter(& &1)
+    Registry.select(@registry_name, [{{:"$1", :_, :_}, [], [:"$1"]}])
   end
 
   @doc """

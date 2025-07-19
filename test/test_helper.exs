@@ -7,7 +7,7 @@ Code.ensure_loaded?(Mox) || Code.ensure_compiled(Mox)
 # Define mocks only if Mox is available
 if Code.ensure_loaded?(Mox) do
   Application.ensure_all_started(:mox)
-  
+
   Mox.defmock(WandererKills.Ingest.Http.Client.Mock,
     for: WandererKills.Ingest.Http.ClientBehaviour
   )
@@ -40,6 +40,7 @@ defmodule WandererKills.TestCase do
       if Code.ensure_loaded?(Mox) do
         setup :verify_on_exit!
       end
+
       setup {WandererKills.TestSetup, :setup_unique_environment}
 
       # Make common aliases available
@@ -75,8 +76,8 @@ defmodule WandererKills.TestSetup do
   Sets up a data case environment with additional features.
   """
   def setup_data_environment(context) do
-    alias WandererKills.Subs.SubscriptionManager
-    alias WandererKills.Subs.Subscriptions.{CharacterIndex, SystemIndex}
+    alias WandererKills.Api.Subs.SubscriptionManager
+    alias WandererKills.Api.Subs.Subscriptions.{CharacterIndex, SystemIndex}
 
     # Set Mox to private mode for this test process if available
     if Code.ensure_loaded?(Mox) do
@@ -124,7 +125,7 @@ defmodule WandererKills.TestSetup do
   Sets up an integration test environment with all features enabled.
   """
   def setup_integration_environment(_context) do
-    alias WandererKills.Subs.Subscriptions.{CharacterIndex, SystemIndex}
+    alias WandererKills.Api.Subs.Subscriptions.{CharacterIndex, SystemIndex}
 
     # Set Mox to private mode if available
     if Code.ensure_loaded?(Mox) do
@@ -179,6 +180,7 @@ defmodule WandererKills.DataCase do
       if Code.ensure_loaded?(Mox) do
         setup :verify_on_exit!
       end
+
       setup {WandererKills.TestSetup, :setup_data_environment}
 
       # Make common aliases available
@@ -206,6 +208,7 @@ defmodule WandererKills.IntegrationCase do
       if Code.ensure_loaded?(Mox) do
         setup :verify_on_exit!
       end
+
       setup {WandererKills.TestSetup, :setup_integration_environment, []}
 
       # Make all aliases available

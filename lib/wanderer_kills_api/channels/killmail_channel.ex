@@ -90,7 +90,6 @@ defmodule WandererKills.Api.Channels.KillmailChannel do
   alias WandererKills.Core.Support.Error
   alias WandererKills.Core.Support.Utils
   alias WandererKills.Core.Support.SupervisedTask
-  # alias WandererKills.Ingest.HistoricalFetcher - not needed for WebSocket subscriptions
   alias WandererKills.Api.Subs.Preloader
   alias WandererKills.Api.Subs.SubscriptionManager
   alias WandererKills.Api.Subs.Subscriptions.Filter
@@ -299,16 +298,8 @@ defmodule WandererKills.Api.Channels.KillmailChannel do
       systems_count: length(systems)
     )
 
-    # Extended preload is only supported for webhook subscriptions, not WebSocket
     # For WebSocket connections, always use standard preload
-    if false do
-      # Disabled for WebSocket subscriptions - HistoricalFetcher only works with webhook subscriptions
-      # This code path would always fail because WebSocket subscriptions aren't in SubscriptionManager
-      nil
-    else
-      # Standard preload behavior
-      preload_kills_for_systems(socket, systems, "initial join")
-    end
+    preload_kills_for_systems(socket, systems, "initial join")
 
     {:noreply, socket}
   end

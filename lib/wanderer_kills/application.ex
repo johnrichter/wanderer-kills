@@ -75,7 +75,6 @@ defmodule WandererKills.Application do
       {Phoenix.PubSub, name: WandererKills.PubSub},
       WandererKills.Api.Subs.Subscriptions.CharacterIndex,
       WandererKills.Api.Subs.Subscriptions.SystemIndex,
-      WandererKills.Api.Subs.SubscriptionRegistry,
       WandererKills.Api.Subs.SubscriptionSupervisor,
       WandererKills.Ingest.HistoricalFetcher,
       WandererKills.Core.Storage.CleanupWorker,
@@ -83,7 +82,11 @@ defmodule WandererKills.Application do
     ]
 
     # Add smart rate limiting components (always add SmartRateLimiter, conditionally add others)
-    base_children ++ [{WandererKills.Ingest.SmartRateLimiter, Application.get_env(:wanderer_kills, :smart_rate_limiter, [])}] ++ maybe_additional_rate_limiting_children()
+    base_children ++
+      [
+        {WandererKills.Ingest.SmartRateLimiter,
+         Application.get_env(:wanderer_kills, :smart_rate_limiter, [])}
+      ] ++ maybe_additional_rate_limiting_children()
   end
 
   defp maybe_additional_rate_limiting_children do
@@ -99,7 +102,6 @@ defmodule WandererKills.Application do
   end
 
   defp maybe_add_request_coalescer(children, _), do: children
-
 
   # Observability and monitoring processes
   defp observability_children do

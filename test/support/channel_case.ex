@@ -1,8 +1,8 @@
-defmodule WandererKillsWeb.ChannelCase do
+defmodule WandererKills.Api.Web.ChannelCase do
   @moduledoc """
   This module defines the test case to be used by
   channel tests.
-  
+
   DEPRECATED: Use WandererKills.UnifiedTestCase with type: :channel instead
   """
 
@@ -12,10 +12,10 @@ defmodule WandererKillsWeb.ChannelCase do
     quote do
       # Import conveniences for testing with channels
       import Phoenix.ChannelTest
-      import WandererKillsWeb.ChannelCase
+      import WandererKills.Api.Web.ChannelCase
 
       # The default endpoint for testing
-      @endpoint WandererKillsWeb.Endpoint
+      @endpoint WandererKills.Api.Web.Endpoint
     end
   end
 

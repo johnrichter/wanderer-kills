@@ -221,11 +221,7 @@ defmodule WandererKills.Core.Observability.Monitoring do
   """
   @spec measure_cache_operations() :: :ok
   def measure_cache_operations do
-    cache_metrics =
-      case Cache.size() do
-        {:ok, size} -> size
-        _ -> 0
-      end
+    cache_metrics = Cache.size()
 
     :telemetry.execute(
       [:wanderer_kills, :system, :cache_operations],
@@ -432,7 +428,7 @@ defmodule WandererKills.Core.Observability.Monitoring do
 
   # Health and metrics building functions removed - now delegated to Health module
 
-  @spec get_cache_stats_internal(atom()) :: {:ok, map()} | {:error, term()}
+  @spec get_cache_stats_internal(atom()) :: map()
   defp get_cache_stats_internal(_cache_name) do
     # Use unified cache API which already includes size in stats
     Cache.stats()
