@@ -5,6 +5,8 @@ defmodule WandererKills.TestContexts do
   This module provides shared contexts and HTTP mocking utilities for tests.
   """
 
+  import ExUnit.Assertions, only: [assert: 1, flunk: 1]
+
   alias WandererKills.TestFactory
 
   # ============================================================================
@@ -94,9 +96,7 @@ defmodule WandererKills.TestContexts do
     end
   end
 
-  @doc """
-  Default ESI mock implementation.
-  """
+  # Default ESI mock implementation
   defmodule DefaultEsiMock do
     @moduledoc false
     @behaviour WandererKills.Ingest.ESI.ClientBehaviour
