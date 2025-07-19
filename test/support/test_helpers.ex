@@ -9,6 +9,8 @@ defmodule WandererKills.TestHelpers do
   - Data helpers (basic utilities)
   """
 
+  import ExUnit.Assertions, only: [assert: 2]
+
   alias WandererKills.Core.Cache
   alias WandererKills.TestFactory
 
