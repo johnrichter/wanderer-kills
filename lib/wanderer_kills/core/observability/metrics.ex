@@ -38,7 +38,7 @@ defmodule WandererKills.Core.Observability.Metrics do
   require Logger
 
   alias WandererKills.Core.Observability.{Statistics, Telemetry}
-  alias WandererKills.Core.Support.Clock
+  alias WandererKills.Core.Support.Utils
 
   # Metric types
   @type metric_name :: atom()
@@ -638,7 +638,7 @@ defmodule WandererKills.Core.Observability.Metrics do
     uptime_seconds = DateTime.diff(DateTime.utc_now(), state.start_time)
 
     %{
-      timestamp: Clock.now_iso8601(),
+      timestamp: Utils.now_iso8601(),
       uptime_seconds: uptime_seconds,
       counters: state.counters,
       gauges: state.gauges,
@@ -667,7 +667,7 @@ defmodule WandererKills.Core.Observability.Metrics do
 
     %{
       service: service,
-      timestamp: Clock.now_iso8601(),
+      timestamp: Utils.now_iso8601(),
       counters: counters,
       gauges: gauges,
       histograms: histograms
@@ -748,7 +748,7 @@ defmodule WandererKills.Core.Observability.Metrics do
         killmails_failed: Map.get(state.counters, :killmail_failed, 0),
         uptime_seconds: uptime_seconds
       },
-      %{timestamp: Clock.now_iso8601()}
+      %{timestamp: Utils.now_iso8601()}
     )
   end
 

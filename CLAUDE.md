@@ -55,13 +55,15 @@ make dev                 # Alternative development setup
 
 ## Architecture Overview
 
+> **Note**: The codebase underwent major simplification during Sprint 4 (Module Reorganization), reducing Core modules from 45 to ~28 (38% reduction) while maintaining all functionality. Key consolidations include unified HTTP infrastructure, consolidated health monitoring, and streamlined utilities. See `/app/SPRINT_4_PROGRESS.md` for details.
+
 ### Boundary-Driven Architecture
 
 The project implements strict architectural boundaries using the `boundary` library:
 
-- **Core** (`/lib/wanderer_kills/core/`) - Foundational infrastructure and shared utilities
+- **Core** (`/lib/wanderer_kills/core/`) - Foundational infrastructure and shared utilities (simplified)
 - **Domain** (`/lib/wanderer_kills/domain/`) - Pure domain models and business logic
-- **Ingest** (`/lib/wanderer_kills/ingest/`) - External API processing and rate limiting
+- **Ingest** (`/lib/wanderer_kills/ingest/`) - External API processing and rate limiting (unified HTTP)
 - **Subs** (`/lib/wanderer_kills/subs/`) - Subscription management and indexing
 - **Web** (`/lib/wanderer_kills_web/`) - HTTP/WebSocket/SSE interfaces
 
@@ -79,68 +81,118 @@ The project implements strict architectural boundaries using the `boundary` libr
    - `Storage.KillmailStore` - ETS-based storage with event streaming
    - `ESI.Client` - Enriches data with EVE API information
 
-3. **Advanced Rate Limiting**
-   - `SmartRateLimiter` - Intelligent rate limiting with circuit breaker
-   - `RequestCoalescer` - Request deduplication and coalescing
+3. **Unified HTTP Infrastructure** (Sprint 4 Consolidation)
+   - `Core.Http.Client` - Foundation HTTP operations with retry and telemetry
+   - `Ingest.Http.Client` - Service-specific wrapper with timeout configurations
+   - ESI and ZKB clients use consolidated infrastructure
+   - ~350 lines of duplicate HTTP code eliminated
+
+4. **Unified Rate Limiting** (Sprint 4 Consolidation)
+   - `SmartRateLimiter` - Single rate limiter with dual-mode operation
+   - Simple mode: Basic token bucket (backward compatible)
+   - Advanced mode: Circuit breaker, queuing, request coalescing
    - Feature flags for gradual rollout of optimization features
 
-4. **Caching Layer**
+5. **Caching Layer**
    - Single Cachex instance (`:wanderer_cache`) with namespace support
    - TTL configuration: killmails (5min), systems (1hr), ESI data (24hr)
    - Ship type data preloaded from CSV files
 
-5. **API & Real-time**
+6. **API & Real-time**
    - REST endpoints via Phoenix Router with OpenAPI 3.0 documentation
    - WebSocket channels for live subscriptions (10,000+ concurrent clients)
    - Server-Sent Events (SSE) for streaming with filter support
    - Standardized error responses using `Support.Error`
 
-6. **Enhanced Observability**
+7. **Unified Observability** (Sprint 4 Consolidation)
    - Real-time dashboard with system metrics and visualization
    - Unified status reporting with batch telemetry
    - Character and system subscription health monitoring
    - API usage tracking and connection leak detection
 
-### Module Organization
+### Module Organization (Sprint 4 Simplified Architecture)
 
-#### Core Infrastructure (`/core/`)
-- `Core.SupervisedTask` - Supervised async tasks with telemetry
-- `Core.Error` - Standardized error structures
-- `Core.BatchProcessor` - Parallel batch processing with Flow
-- `Core.Observability.*` - Comprehensive monitoring and health checks
+#### Core Infrastructure (`/core/` - ~17 modules, reduced from 45)
 
-#### Domain Models (`/domain/`)
+**HTTP (2 modules) - NEW: Unified infrastructure**
+- `Core.Http.Behaviour` - Core HTTP interface
+- `Core.Http.Client` - Foundation HTTP operations
+
+**Cache (3 modules)**
+- `Core.Cache` - Unified caching interface
+- `Core.Cache.Behaviour` - Cache behaviour definition
+- `Core.Cache.EtsAdapter` - ETS-based cache implementation
+
+**Observability (4 modules) - CONSOLIDATED from 8**
+- `Core.Observability.Health` - **UNIFIED: All health checking (was 8 modules)**
+- `Core.Observability.Telemetry` - Consolidated telemetry and metrics
+- `Core.Observability.Monitoring` - System monitoring
+- `Core.Observability.UnifiedStatus` - Status aggregation
+
+**ShipTypes (5 modules) - SIMPLIFIED from 7**
+- `Core.ShipTypes.CSV` - CSV data orchestration
+- `Core.ShipTypes.DataProcessor` - **UNIFIED: Parsing + validation (was 2 modules)**
+- `Core.ShipTypes.Info` - Ship type information
+- `Core.ShipTypes.Cache` - Ship type caching
+- `Core.ShipTypes.Updater` - Ship type updates
+
+**Support (4 modules) - CONSOLIDATED from 7**
+- `Core.Support.Error` - **ENHANCED: Error handling + standardization (was 2 modules)**
+- `Core.Support.Utils` - **UNIFIED: Time, retry, pubsub utilities (was 4 modules)**
+- `Core.Support.SupervisedTask` - Supervised async tasks
+- `Core.Support.BatchProcessor` - Batch processing with Flow
+
+**Other Core (~4 modules)**
+- `Core.EtsOwner` - ETS table management
+- `Core.LoggerMetadata` - Logger metadata configuration
+- `Core.Systems.KillmailProcessor` - System killmail processing
+- `Core.Types` - Type definitions
+
+#### Domain Models (`/domain/` - unchanged)
 - `Domain.Killmail` - Core killmail data structures
 - `Domain.Character` - Character-related models
 - `Domain.System` - Solar system models
 - `Domain.ShipType` - Ship type definitions
 
-#### Data Ingestion (`/ingest/`)
-- `Ingest.UnifiedProcessor` - Main killmail processing logic
-- `Ingest.Pipeline.*` - Processing pipeline stages (Parser, Validator, Enricher)
-- `Ingest.SmartRateLimiter` - Advanced rate limiting with circuit breaker
+#### Data Ingestion (`/ingest/` - consolidated HTTP infrastructure)
+**HTTP & ESI (5 modules) - SIMPLIFIED: Uses Core.Http foundation**
+- `Ingest.Http.Client` - **Service-specific wrapper (reduced from 598 to 248 lines)**
+- `Ingest.Http.ClientBehaviour` - Extended HTTP client interface
+- `Ingest.Http.Param` - Parameter encoding and validation
+- `Ingest.ESI.Client` - **ESI API client (uses consolidated HTTP)**
+- `Ingest.ESI.ClientBehaviour` - ESI client interface
+
+**Killmails Pipeline (10 modules)**
+- `Ingest.Killmails.UnifiedProcessor` - Simplified 3-stage pipeline
+- `Ingest.Killmails.Pipeline.Validation` - Data validation
+- `Ingest.Killmails.Pipeline.Enrichment` - ESI enrichment
+- `Ingest.Killmails.Pipeline.EsiFetcher` - ESI data fetching
+- `Ingest.Killmails.ZkbClient` - zKillboard client
+- `Ingest.Killmails.Transformations` - Data transformations
+- `Ingest.Killmails.TimeFilters` - Time-based filtering
+- `Ingest.Killmails.CharacterCache` - Character caching
+- `Ingest.Killmails.CharacterMatcher` - Character matching
+
+**Rate Limiting & Streaming (4 modules) - UNIFIED rate limiting**
+- `Ingest.SmartRateLimiter` - **UNIFIED: Token bucket + advanced features (dual-mode)**
 - `Ingest.RequestCoalescer` - Request deduplication
-- `Ingest.ZkbClient` - zKillboard API client
-- `Ingest.RedisQ` - Real-time data stream consumer
+- `Ingest.RedisQ` - Real-time stream consumer
+- `Ingest.HistoricalFetcher` - Historical data fetching
 
-#### Subscription Management (`/subs/`)
+#### Subscription Management (`/subs/` - 14 modules)
 - `Subs.SubscriptionManager` - Core subscription orchestration
-- `Subs.Subscriptions.CharacterIndex` - Character subscription indexing (50k+ characters)
-- `Subs.Subscriptions.SystemIndex` - System subscription indexing (10k+ systems)
-- `Subs.Broadcaster` - PubSub message broadcasting
-- `Subs.WebhookNotifier` - HTTP webhook delivery
-- `Subs.Preloader` - Historical data preloading
-
-#### External Services
-- `ESI.Client` - EVE Swagger Interface client with Req HTTP library
-- `Storage.KillmailStore` - ETS-based storage with event streaming
-- `Http.Client` - Centralized HTTP client with retry logic
-
-#### Ship Types Management
-- `ShipTypes.CSV` - Orchestrates CSV data loading
-- `ShipTypes.Parser` - CSV parsing and extraction
-- `ShipTypes.Validator` - Data validation rules
-- `Subs.Cache` - Ship type caching operations
+- `Subs.SubscriptionRegistry` - Subscription registration
+- `Subs.SubscriptionSupervisor` - Subscription supervision
+- `Subs.SubscriptionWorker` - Subscription processing
+- `Subs.Preloader` - Killmail preloading logic
+- `Subs.Subscriptions.BaseIndex` - Index base implementation
+- `Subs.Subscriptions.CharacterIndex` - Character indexing
+- `Subs.Subscriptions.SystemIndex` - System indexing
+- `Subs.Subscriptions.Filter` - Subscription filtering
+- `Subs.Subscriptions.Broadcaster` - PubSub broadcasting
+- `Subs.Subscriptions.WebhookNotifier` - Webhook delivery
+- `Subs.Subscriptions.Preloader` - Subscription preloading
+- `Subs.WebSocket.Info` - WebSocket information
 
 #### Server-Sent Events (`/sse/`)
 - `SSE.FilterParser` - Query parameter parsing for SSE streams
@@ -163,8 +215,10 @@ The project implements strict architectural boundaries using the `boundary` libr
 All external service clients implement behaviours, allowing easy mocking in tests:
 - `Http.ClientBehaviour` - HTTP client interface
 - `ESI.ClientBehaviour` - ESI API interface  
-- `Core.Observability.HealthCheckBehaviour` - Health check interface
+- `Core.Observability.Health` - Unified health check system (behaviour included)
 - `Subs.Subscriptions.IndexBehaviour` - Subscription index interface
+- `Core.Cache.Behaviour` - Cache interface
+- `Core.Storage.Behaviour` - Storage interface
 
 ### Supervised Async Work
 
@@ -225,10 +279,10 @@ Subscription indexes provide sub-microsecond lookups:
 
 ### Health Check Extensions
 
-1. Implement `HealthCheckBehaviour`
-2. Add to health check aggregator
-3. Define metrics and thresholds
-4. Test failure scenarios
+1. Add new component check to `Core.Observability.Health`
+2. Implement `check_component/2` for new component
+3. Add metrics collection in `get_component_metrics/2`
+4. Test health check and metrics scenarios
 
 ## Configuration Patterns
 

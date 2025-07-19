@@ -129,7 +129,7 @@ defmodule WandererKills.Ingest.Killmails.CharacterCache do
 
             # Extract and cache
             characters = extract_character_ids_from_map(killmail)
-            Cache.put(:character_extraction, id, characters)
+            Cache.put(:temp_data, "char_extract:#{id}", characters)
             characters
         end
     end
@@ -230,9 +230,9 @@ defmodule WandererKills.Ingest.Killmails.CharacterCache do
     |> Enum.each(fn killmail ->
       id = killmail["killmail_id"]
 
-      if !Cache.exists?(:character_extraction, id) do
+      if !Cache.exists?(:temp_data, "char_extract:#{id}") do
         characters = extract_character_ids_from_map(killmail)
-        Cache.put(:character_extraction, id, characters)
+        Cache.put(:temp_data, "char_extract:#{id}", characters)
       end
     end)
 
@@ -296,15 +296,9 @@ defmodule WandererKills.Ingest.Killmails.CharacterCache do
 
   # Clear only character extraction namespace using unified cache API
   defp clear_cachex_namespace do
-    case Cache.clear_namespace(:character_extraction) do
-      {:ok, count} ->
-        Logger.debug("Cleared #{count} character cache entries")
-        :ok
-
-      {:error, reason} ->
-        Logger.warning("Failed to clear character cache namespace: #{inspect(reason)}")
-        :ok
-    end
+    Cache.clear_namespace(:character_extraction)
+    Logger.debug("Cleared character extraction cache namespace")
+    :ok
   end
 
   # Clear entire cache for non-Cachex adapters (primarily for testing)
@@ -323,11 +317,11 @@ defmodule WandererKills.Ingest.Killmails.CharacterCache do
   # Private functions
 
   defp get_from_cache(id) do
-    Cache.get(:character_extraction, id)
+    Cache.get(:temp_data, "char_extract:#{id}")
   end
 
   defp put_in_cache(id, value) do
-    result = Cache.put(:character_extraction, id, value)
+    result = Cache.put(:temp_data, "char_extract:#{id}", value)
     Telemetry.character_cache(:put, id, %{character_count: length(value)})
     result
   end

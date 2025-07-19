@@ -11,7 +11,7 @@ defmodule WandererKillsWeb.KillStreamController do
 
   alias WandererKills.SSE.FilterParser
   alias WandererKills.Core.Support.Error
-  alias WandererKills.Core.Support.PubSubTopics
+  alias WandererKills.Core.Support.Utils
 
   require Logger
 
@@ -170,14 +170,14 @@ defmodule WandererKillsWeb.KillStreamController do
 
     # Also send a direct SSE test message
     alias WandererKills.SSE.Broadcaster, as: SSEBroadcaster
-    alias WandererKills.Core.Support.PubSubTopics
-    system_topic = PubSubTopics.system_topic(30_000_142)
+    alias WandererKills.Core.Support.Utils
+    system_topic = Utils.system_topic(30_000_142)
     SSEBroadcaster.broadcast_test_message(system_topic)
 
     json(conn, %{
       message: "Test broadcast sent to system 30000142",
       killmail_id: 999_999_999,
-      topics: [system_topic, PubSubTopics.all_systems_topic()]
+      topics: [system_topic, Utils.all_systems_topic()]
     })
   end
 
@@ -185,15 +185,15 @@ defmodule WandererKillsWeb.KillStreamController do
     cond do
       filters.system_ids != [] ->
         # Subscribe to specific system topics
-        Enum.map(filters.system_ids, &PubSubTopics.system_topic/1)
+        Enum.map(filters.system_ids, &Utils.system_topic/1)
 
       filters.character_ids != [] ->
         # For character tracking, we need all systems
-        [PubSubTopics.all_systems_topic()]
+        [Utils.all_systems_topic()]
 
       true ->
         # No specific filters, subscribe to all
-        [PubSubTopics.all_systems_topic()]
+        [Utils.all_systems_topic()]
     end
   end
 

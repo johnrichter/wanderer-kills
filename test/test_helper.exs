@@ -1,27 +1,31 @@
+# Start ExUnit first
 ExUnit.start()
 
-# Standard Mox setup
-Application.ensure_all_started(:mox)
+# Ensure Mox is available before starting the application
+Code.ensure_loaded?(Mox) || Code.ensure_compiled(Mox)
 
-# Define mocks
-Mox.defmock(WandererKills.Ingest.Http.Client.Mock,
-  for: WandererKills.Ingest.Http.ClientBehaviour
-)
+# Define mocks only if Mox is available
+if Code.ensure_loaded?(Mox) do
+  Application.ensure_all_started(:mox)
+  
+  Mox.defmock(WandererKills.Ingest.Http.Client.Mock,
+    for: WandererKills.Ingest.Http.ClientBehaviour
+  )
 
-Mox.defmock(WandererKills.Ingest.Killmails.ZkbClient.Mock,
-  for: WandererKills.Ingest.Killmails.ZkbClientBehaviour
-)
+  Mox.defmock(WandererKills.Ingest.Killmails.ZkbClient.Mock,
+    for: WandererKills.Ingest.Killmails.ZkbClientBehaviour
+  )
 
-Mox.defmock(EsiClientMock, for: WandererKills.Ingest.ESI.ClientBehaviour)
+  Mox.defmock(EsiClientMock, for: WandererKills.Ingest.ESI.ClientBehaviour)
+end
 
-# Remove the incorrect stub_with line
-
-# Start the application for testing
+# Start the application for testing after mocks are defined
 {:ok, _} = Application.ensure_all_started(:wanderer_kills)
 
 # Test support modules are auto-loaded by Mix
 
 # Create a test case module that provides common setup for all tests
+# DEPRECATED: Use WandererKills.UnifiedTestCase instead
 defmodule WandererKills.TestCase do
   use ExUnit.CaseTemplate
 
@@ -30,10 +34,12 @@ defmodule WandererKills.TestCase do
       # Import common test utilities
       import WandererKills.TestHelpers
       import WandererKills.TestFactory
-      import Mox
+      if Code.ensure_loaded?(Mox), do: import(Mox)
 
-      # Setup mocks by default
-      setup :verify_on_exit!
+      # Setup mocks by default if Mox is available
+      if Code.ensure_loaded?(Mox) do
+        setup :verify_on_exit!
+      end
       setup {WandererKills.TestSetup, :setup_unique_environment}
 
       # Make common aliases available
@@ -50,8 +56,10 @@ defmodule WandererKills.TestSetup do
   Sets up a unique test environment with Mox private mode and cache clearing.
   """
   def setup_unique_environment(_context) do
-    # Set Mox to private mode for this test process
-    Mox.set_mox_private()
+    # Set Mox to private mode for this test process if available
+    if Code.ensure_loaded?(Mox) do
+      Mox.set_mox_private()
+    end
 
     # Set up unique test environment
     unique_id = System.unique_integer([:positive])
@@ -70,8 +78,10 @@ defmodule WandererKills.TestSetup do
     alias WandererKills.Subs.SubscriptionManager
     alias WandererKills.Subs.Subscriptions.{CharacterIndex, SystemIndex}
 
-    # Set Mox to private mode for this test process
-    Mox.set_mox_private()
+    # Set Mox to private mode for this test process if available
+    if Code.ensure_loaded?(Mox) do
+      Mox.set_mox_private()
+    end
 
     # Set up unique test environment
     unique_id = System.unique_integer([:positive])
@@ -116,8 +126,10 @@ defmodule WandererKills.TestSetup do
   def setup_integration_environment(_context) do
     alias WandererKills.Subs.Subscriptions.{CharacterIndex, SystemIndex}
 
-    # Set Mox to private mode
-    Mox.set_mox_private()
+    # Set Mox to private mode if available
+    if Code.ensure_loaded?(Mox) do
+      Mox.set_mox_private()
+    end
 
     # Set up unique test environment with all features
     unique_id = System.unique_integer([:positive])
@@ -151,6 +163,7 @@ defmodule WandererKills.TestSetup do
 end
 
 # Create a data case module for tests that need application supervision
+# DEPRECATED: Use WandererKills.UnifiedTestCase with type: :unit instead
 defmodule WandererKills.DataCase do
   use ExUnit.CaseTemplate
 
@@ -158,13 +171,14 @@ defmodule WandererKills.DataCase do
     quote do
       # Import common test utilities
       import WandererKills.TestHelpers
-      import WandererKills.Test.SharedContexts
-      import WandererKills.Test.HttpHelpers
+      import WandererKills.TestContexts
       import WandererKills.TestFactory
-      import Mox
+      if Code.ensure_loaded?(Mox), do: import(Mox)
 
-      # Setup mocks by default
-      setup :verify_on_exit!
+      # Setup mocks by default if Mox is available
+      if Code.ensure_loaded?(Mox) do
+        setup :verify_on_exit!
+      end
       setup {WandererKills.TestSetup, :setup_data_environment}
 
       # Make common aliases available
@@ -176,6 +190,7 @@ defmodule WandererKills.DataCase do
 end
 
 # Create an enhanced case for integration tests
+# DEPRECATED: Use WandererKills.UnifiedTestCase with type: :integration instead
 defmodule WandererKills.IntegrationCase do
   use ExUnit.CaseTemplate
 
@@ -183,13 +198,14 @@ defmodule WandererKills.IntegrationCase do
     quote do
       # Import all test utilities
       import WandererKills.TestHelpers
-      import WandererKills.Test.SharedContexts
-      import WandererKills.Test.HttpHelpers
+      import WandererKills.TestContexts
       import WandererKills.TestFactory
-      import Mox
+      if Code.ensure_loaded?(Mox), do: import(Mox)
 
-      # Setup mocks and unique environment
-      setup :verify_on_exit!
+      # Setup mocks and unique environment if Mox is available
+      if Code.ensure_loaded?(Mox) do
+        setup :verify_on_exit!
+      end
       setup {WandererKills.TestSetup, :setup_integration_environment, []}
 
       # Make all aliases available

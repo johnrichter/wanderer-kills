@@ -42,7 +42,7 @@ defmodule WandererKills.Core.Observability.WebSocketStats do
   alias WandererKills.Core.EtsOwner
   alias WandererKills.Core.Observability.LogFormatter
   alias WandererKills.Core.Observability.Telemetry
-  alias WandererKills.Core.Support.Clock
+  alias WandererKills.Core.Support.Utils
   alias WandererKills.Subs.SubscriptionManager
 
   @stats_summary_interval :timer.minutes(5)
@@ -381,7 +381,7 @@ defmodule WandererKills.Core.Observability.WebSocketStats do
       uptime_seconds: uptime_seconds,
       started_at: DateTime.to_iso8601(state.started_at),
       last_reset: DateTime.to_iso8601(state.last_reset),
-      timestamp: Clock.now_iso8601()
+      timestamp: Utils.now_iso8601()
     }
   end
 

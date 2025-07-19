@@ -12,7 +12,7 @@ defmodule WandererKills.Dashboard do
   alias WandererKills.Core.EtsOwner
 
   alias WandererKills.Core.Observability.{
-    HealthChecks,
+    Health,
     UnifiedStatus
   }
 
@@ -56,7 +56,7 @@ defmodule WandererKills.Dashboard do
       status = UnifiedStatus.get_status()
 
       # Get health information - check both application and cache
-      full_health = HealthChecks.check_health(components: [:application, :cache])
+      {:ok, full_health} = Health.check_health(components: [:application, :cache])
       Logger.debug("Full health check result: #{inspect(full_health)}")
 
       # Extract health data safely
@@ -153,17 +153,17 @@ defmodule WandererKills.Dashboard do
 
   defp extract_component_metrics(health_data, :application) do
     # For application health, get the actual metrics from the health check
-    case HealthChecks.get_application_metrics() do
-      {:ok, %{metrics: %{system: system_metrics}}} ->
-        memory_mb = calculate_memory_mb(system_metrics)
+    case Health.get_metrics(components: [:application]) do
+      {:ok, %{components: %{application: app_metrics}}} ->
+        memory_mb = app_metrics[:memory][:total_mb] || 0.0
 
         %{
           status: Map.get(health_data, :status, "healthy"),
           metrics: %{
             memory_mb: memory_mb,
-            process_count: Map.get(system_metrics, :process_count, 0),
+            process_count: app_metrics[:processes][:count] || 0,
             scheduler_usage: calculate_scheduler_usage(),
-            uptime_seconds: Map.get(system_metrics, :uptime_seconds, 0)
+            uptime_seconds: uptime_seconds()
           }
         }
 
@@ -175,19 +175,15 @@ defmodule WandererKills.Dashboard do
 
   defp extract_component_metrics(health_data, :cache) do
     # For cache health, get the actual metrics from the cache health check
-    case HealthChecks.get_cache_metrics() do
-      {:ok, %{metrics: %{aggregate: aggregate_metrics, caches: caches}}} ->
-        # Get the first cache's actual metrics since aggregate might be empty
-        cache_data = List.first(caches) || %{}
-
+    case Health.get_metrics(components: [:cache]) do
+      {:ok, %{components: %{cache: cache_metrics}}} ->
         %{
           status: Map.get(health_data, :status, "healthy"),
           metrics: %{
-            hit_rate:
-              Map.get(cache_data, :hit_rate, Map.get(aggregate_metrics, :average_hit_rate, 0.0)),
-            size: Map.get(cache_data, :size, Map.get(aggregate_metrics, :total_size, 0)),
-            eviction_count: Map.get(aggregate_metrics, :total_evictions, 0),
-            expiration_count: Map.get(aggregate_metrics, :total_expirations, 0)
+            hit_rate: calculate_hit_rate(cache_metrics[:operations] || %{}),
+            size: cache_metrics[:size] || 0,
+            eviction_count: 0,  # Not tracked in new structure
+            expiration_count: 0  # Not tracked in new structure
           }
         }
 
@@ -197,16 +193,10 @@ defmodule WandererKills.Dashboard do
     end
   end
 
-  defp calculate_memory_mb(system_metrics) do
-    case Map.get(system_metrics, :memory_usage) do
-      memory_usage when is_list(memory_usage) ->
-        total_bytes = Keyword.get(memory_usage, :total, 0)
-        Float.round(total_bytes / (1024 * 1024), 2)
-
-      _ ->
-        0
-    end
+  defp calculate_hit_rate(%{hits: hits, misses: misses}) when hits + misses > 0 do
+    Float.round(hits / (hits + misses) * 100, 2)
   end
+  defp calculate_hit_rate(_), do: 0.0
 
   defp calculate_scheduler_usage do
     try do

@@ -50,14 +50,15 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
   require Logger
 
   alias WandererKills.Core.Cache
+  alias WandererKills.Core.Http
   alias WandererKills.Core.Observability.Telemetry
   alias WandererKills.Core.Support.Error
-  alias WandererKills.Ingest.Http.Client
+  alias WandererKills.Ingest.Http.Client, as: IngestHttpClient
   alias WandererKills.Ingest.Http.Param
 
   # Get the configured HTTP client implementation
   defp http_client do
-    Application.get_env(:wanderer_kills, :http, [])[:client] || Client
+    Application.get_env(:wanderer_kills, :http, [])[:client] || IngestHttpClient
   end
 
   # Compile-time configuration
@@ -89,17 +90,15 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
     url = "#{base_url()}/killID/#{killmail_id}/"
 
     request_opts =
-      Client.build_request_opts(
-        params: [no_items: true],
-        headers: Client.eve_api_headers(),
-        timeout: @zkb_timeout_ms
+      IngestHttpClient.build_zkb_request_opts(
+        params: [no_items: true]
       )
 
     request_opts = Keyword.put(request_opts, :operation, :fetch_killmail)
 
     # Make request using injected HTTP client
     with {:ok, response} <- http_client().get_with_rate_limit(url, request_opts),
-         {:ok, parsed} <- Client.parse_json_response(response) do
+         {:ok, parsed} <- Http.parse_json_response(response) do
       handle_killmail_response(parsed, killmail_id)
     else
       {:error, %Error{} = error} ->
@@ -203,16 +202,15 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
       )
 
     request_opts =
-      Client.build_request_opts(
+      IngestHttpClient.build_zkb_request_opts(
         params: query_params,
-        headers: Client.eve_api_headers(),
         timeout: 60_000
       )
       |> Keyword.put(:operation, :fetch_system_killmails)
 
     # Make request using injected HTTP client
     with {:ok, response} <- http_client().get_with_rate_limit(url, request_opts),
-         {:ok, parsed} <- Client.parse_json_response(response) do
+         {:ok, parsed} <- Http.parse_json_response(response) do
       handle_system_killmails_response(parsed, system_id)
     else
       {:error, %Error{} = error} ->
@@ -310,10 +308,8 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
     url = "#{base_url()}/#{entity_type}/#{entity_id}/"
 
     request_opts =
-      Client.build_request_opts(
-        params: [no_items: true],
-        headers: Client.eve_api_headers(),
-        timeout: @zkb_timeout_ms
+      IngestHttpClient.build_zkb_request_opts(
+        params: [no_items: true]
       )
 
     operation_atom =
@@ -330,7 +326,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
     # Make request using injected HTTP client
     case http_client().get_with_rate_limit(url, request_opts) do
       {:ok, response} ->
-        Client.parse_json_response(response)
+        Http.parse_json_response(response)
 
       {:error, %Error{type: :rate_limit} = error} ->
         Logger.warning("Rate limit exceeded for zkillboard",
@@ -355,15 +351,12 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
     url = "#{base_url()}/systemID/#{system_id}/"
 
     request_opts =
-      Client.build_request_opts(
-        headers: Client.eve_api_headers(),
-        timeout: @zkb_timeout_ms
-      )
+      IngestHttpClient.build_zkb_request_opts([])
 
     request_opts = Keyword.put(request_opts, :operation, :fetch_system_killmails_esi)
 
     case http_client().get_with_rate_limit(url, request_opts) do
-      {:ok, response} -> Client.parse_json_response(response)
+      {:ok, response} -> Http.parse_json_response(response)
       {:error, reason} -> {:error, reason}
     end
   end
@@ -402,16 +395,13 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
     url = "#{base_url()}/systemID/#{system_id}/"
 
     request_opts =
-      Client.build_request_opts(
-        headers: Client.eve_api_headers(),
-        timeout: @zkb_timeout_ms
-      )
+      IngestHttpClient.build_zkb_request_opts([])
 
     request_opts = Keyword.put(request_opts, :operation, :get_system_killmail_count)
 
     case http_client().get_with_rate_limit(url, request_opts) do
       {:ok, response} ->
-        case Client.parse_json_response(response) do
+        case Http.parse_json_response(response) do
           {:ok, data} when is_list(data) ->
             count = length(data)
 
@@ -499,16 +489,13 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
     url = "#{base_url()}/systems/"
 
     request_opts =
-      Client.build_request_opts(
-        headers: Client.eve_api_headers(),
-        timeout: @zkb_timeout_ms
-      )
+      IngestHttpClient.build_zkb_request_opts([])
 
     request_opts = Keyword.put(request_opts, :operation, :fetch_active_systems)
 
     case http_client().get_with_rate_limit(url, request_opts) do
       {:ok, response} ->
-        case Client.parse_json_response(response) do
+        case Http.parse_json_response(response) do
           {:ok, systems} when is_list(systems) ->
             {:ok, systems}
 

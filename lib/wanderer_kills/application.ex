@@ -35,7 +35,8 @@ defmodule WandererKills.Application do
     KillmailStore.init_tables!()
 
     # 2) Attach telemetry handlers
-    Telemetry.attach_handlers()
+    # Attach batch telemetry handlers
+    Telemetry.attach_batch_handlers()
 
     # 3) Build children list
     children =
@@ -72,26 +73,24 @@ defmodule WandererKills.Application do
       WandererKills.Core.EtsOwner,
       Task.Supervisor.child_spec(name: WandererKills.TaskSupervisor),
       {Phoenix.PubSub, name: WandererKills.PubSub},
-      WandererKills.Subs.Subscriptions.CharacterIndex,
-      WandererKills.Subs.Subscriptions.SystemIndex,
-      WandererKills.Subs.SubscriptionRegistry,
-      WandererKills.Subs.SubscriptionSupervisor,
-      WandererKills.Ingest.RateLimiter,
+      WandererKills.Api.Subs.Subscriptions.CharacterIndex,
+      WandererKills.Api.Subs.Subscriptions.SystemIndex,
+      WandererKills.Api.Subs.SubscriptionRegistry,
+      WandererKills.Api.Subs.SubscriptionSupervisor,
       WandererKills.Ingest.HistoricalFetcher,
       WandererKills.Core.Storage.CleanupWorker,
       WandererKills.Core.Storage.MemoryMonitor
     ]
 
-    # Add smart rate limiting components if enabled
-    base_children ++ maybe_smart_rate_limiting_children()
+    # Add smart rate limiting components (always add SmartRateLimiter, conditionally add others)
+    base_children ++ [{WandererKills.Ingest.SmartRateLimiter, Application.get_env(:wanderer_kills, :smart_rate_limiter, [])}] ++ maybe_additional_rate_limiting_children()
   end
 
-  defp maybe_smart_rate_limiting_children do
+  defp maybe_additional_rate_limiting_children do
     features = Application.get_env(:wanderer_kills, :features, [])
 
     []
     |> maybe_add_request_coalescer(features[:request_coalescing])
-    |> maybe_add_smart_rate_limiter(features[:smart_rate_limiting])
   end
 
   defp maybe_add_request_coalescer(children, true) do
@@ -101,12 +100,6 @@ defmodule WandererKills.Application do
 
   defp maybe_add_request_coalescer(children, _), do: children
 
-  defp maybe_add_smart_rate_limiter(children, true) do
-    config = Application.get_env(:wanderer_kills, :smart_rate_limiter, [])
-    [{WandererKills.Ingest.SmartRateLimiter, config} | children]
-  end
-
-  defp maybe_add_smart_rate_limiter(children, _), do: children
 
   # Observability and monitoring processes
   defp observability_children do
@@ -114,10 +107,10 @@ defmodule WandererKills.Application do
       WandererKills.Core.Observability.ApiTracker,
       WandererKills.Core.Observability.Metrics,
       WandererKills.Core.Observability.Monitoring,
-      WandererKills.Core.Observability.TelemetryMetrics,
+      WandererKills.Core.Observability.Telemetry,
       WandererKills.Core.Observability.WebSocketStats,
       WandererKills.Core.Observability.UnifiedStatus,
-      WandererKillsWeb.Channels.HeartbeatMonitor,
+      WandererKills.Api.Channels.HeartbeatMonitor,
       {:telemetry_poller, measurements: telemetry_measurements(), period: :timer.seconds(10)}
     ]
   end
@@ -159,7 +152,7 @@ defmodule WandererKills.Application do
     if start_web_components?() do
       children ++
         [
-          WandererKillsWeb.Endpoint
+          WandererKills.Api.Web.Endpoint
         ]
     else
       children

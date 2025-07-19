@@ -2,6 +2,8 @@ defmodule WandererKillsWeb.ChannelCase do
   @moduledoc """
   This module defines the test case to be used by
   channel tests.
+  
+  DEPRECATED: Use WandererKills.UnifiedTestCase with type: :channel instead
   """
 
   use ExUnit.CaseTemplate

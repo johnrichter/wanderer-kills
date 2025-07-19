@@ -21,8 +21,9 @@ defmodule WandererKills.Ingest.ESI.Client do
   require Logger
 
   alias WandererKills.Core.Cache
+  alias WandererKills.Core.Http
   alias WandererKills.Core.Support.Error
-  alias WandererKills.Ingest.Http.Client, as: HttpClient
+  alias WandererKills.Ingest.Http.Client, as: IngestHttpClient
 
   # Default ship group IDs that contain ship types
   @ship_group_ids [6, 7, 9, 11, 16, 17, 23]
@@ -34,7 +35,6 @@ defmodule WandererKills.Ingest.ESI.Client do
                   [:esi, :base_url],
                   "https://esi.evetech.net/latest"
                 )
-  @esi_timeout_ms Application.compile_env(:wanderer_kills, [:esi, :request_timeout_ms], 30_000)
 
   # ============================================================================
   # ESI.ClientBehaviour Implementation
@@ -42,9 +42,23 @@ defmodule WandererKills.Ingest.ESI.Client do
 
   @impl true
   def get_character(character_id) when is_integer(character_id) do
-    Cache.get_or_set(:characters, character_id, fn ->
-      fetch_from_api(:character, character_id)
-    end)
+    case Cache.get_character(character_id) do
+      {:ok, character_data} -> 
+        {:ok, character_data}
+      
+      {:error, %Error{type: :not_found}} ->
+        case fetch_from_api(:character, character_id) do
+          {:ok, data} ->
+            Cache.put_character(character_id, data)
+            {:ok, data}
+          
+          {:error, reason} -> 
+            {:error, reason}
+        end
+      
+      {:error, reason} -> 
+        {:error, reason}
+    end
   end
 
   @impl true
@@ -54,9 +68,23 @@ defmodule WandererKills.Ingest.ESI.Client do
 
   @impl true
   def get_corporation(corporation_id) when is_integer(corporation_id) do
-    Cache.get_or_set(:corporations, corporation_id, fn ->
-      fetch_from_api(:corporation, corporation_id)
-    end)
+    case Cache.get_corporation(corporation_id) do
+      {:ok, corp_data} -> 
+        {:ok, corp_data}
+      
+      {:error, %Error{type: :not_found}} ->
+        case fetch_from_api(:corporation, corporation_id) do
+          {:ok, data} ->
+            Cache.put_corporation(corporation_id, data)
+            {:ok, data}
+          
+          {:error, reason} -> 
+            {:error, reason}
+        end
+      
+      {:error, reason} -> 
+        {:error, reason}
+    end
   end
 
   @impl true
@@ -66,9 +94,23 @@ defmodule WandererKills.Ingest.ESI.Client do
 
   @impl true
   def get_alliance(alliance_id) when is_integer(alliance_id) do
-    Cache.get_or_set(:alliances, alliance_id, fn ->
-      fetch_from_api(:alliance, alliance_id)
-    end)
+    case Cache.get_alliance(alliance_id) do
+      {:ok, alliance_data} -> 
+        {:ok, alliance_data}
+      
+      {:error, %Error{type: :not_found}} ->
+        case fetch_from_api(:alliance, alliance_id) do
+          {:ok, data} ->
+            Cache.put_alliance(alliance_id, data)
+            {:ok, data}
+          
+          {:error, reason} -> 
+            {:error, reason}
+        end
+      
+      {:error, reason} -> 
+        {:error, reason}
+    end
   end
 
   @impl true
@@ -78,9 +120,23 @@ defmodule WandererKills.Ingest.ESI.Client do
 
   @impl true
   def get_type(type_id) when is_integer(type_id) do
-    Cache.get_or_set(:ship_types, type_id, fn ->
-      fetch_from_api(:type, type_id)
-    end)
+    case Cache.get_ship_type(type_id) do
+      {:ok, type_data} -> 
+        {:ok, type_data}
+      
+      {:error, %Error{type: :not_found}} ->
+        case fetch_from_api(:type, type_id) do
+          {:ok, data} ->
+            Cache.put_ship_type(type_id, data)
+            {:ok, data}
+          
+          {:error, reason} -> 
+            {:error, reason}
+        end
+      
+      {:error, reason} -> 
+        {:error, reason}
+    end
   end
 
   @impl true
@@ -90,9 +146,23 @@ defmodule WandererKills.Ingest.ESI.Client do
 
   @impl true
   def get_group(group_id) when is_integer(group_id) do
-    Cache.get_or_set(:ship_types, "group:#{group_id}", fn ->
-      fetch_from_api(:group, group_id)
-    end)
+    case Cache.get(:esi_data, "group:#{group_id}") do
+      {:ok, group_data} -> 
+        {:ok, group_data}
+      
+      {:error, %Error{type: :not_found}} ->
+        case fetch_from_api(:group, group_id) do
+          {:ok, data} ->
+            Cache.put(:esi_data, "group:#{group_id}", data)
+            {:ok, data}
+          
+          {:error, reason} -> 
+            {:error, reason}
+        end
+      
+      {:error, reason} -> 
+        {:error, reason}
+    end
   end
 
   @impl true
@@ -578,21 +648,15 @@ defmodule WandererKills.Ingest.ESI.Client do
   defp esi_base_url, do: @esi_base_url
 
   defp http_client do
-    Application.get_env(:wanderer_kills, :http, [])[:client] || HttpClient
+    Application.get_env(:wanderer_kills, :http, [])[:client] || IngestHttpClient
   end
 
   defp default_headers do
-    [
-      {"User-Agent", "WandererKills/1.0"},
-      {"Accept", "application/json"}
-    ]
+    Http.eve_api_headers()
   end
 
   defp request_options do
-    [
-      timeout: @esi_timeout_ms,
-      recv_timeout: @esi_timeout_ms
-    ]
+    IngestHttpClient.build_esi_request_opts([])
   end
 
   @doc """

@@ -123,7 +123,7 @@ defmodule MigrationPerformanceTest do
 
       {time, health} =
         :timer.tc(fn ->
-          CharacterSubscriptionHealth.check_health()
+          WandererKills.Core.Observability.Health.check_component(:character_subscriptions)
         end)
 
       # Health checks should complete quickly
@@ -191,7 +191,7 @@ defmodule MigrationPerformanceTest do
 
       {time, health} =
         :timer.tc(fn ->
-          SystemSubscriptionHealth.check_health()
+          WandererKills.Core.Observability.Health.check_component(:system_subscriptions)
         end)
 
       # Health checks should complete quickly

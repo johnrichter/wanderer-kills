@@ -13,7 +13,7 @@ defmodule WandererKills.Ingest.RedisQ do
   require Logger
 
   alias WandererKills.Core.EtsOwner
-  alias WandererKills.Core.Support.Clock
+  alias WandererKills.Core.Support.Utils
   alias WandererKills.Core.Support.Error
   alias WandererKills.Domain.Killmail
   alias WandererKills.Ingest.ESI.Client, as: EsiClient
@@ -527,7 +527,7 @@ defmodule WandererKills.Ingest.RedisQ do
 
   # Returns cutoff DateTime (e.g. "24 hours ago")
   defp get_cutoff_time do
-    Clock.hours_ago(1)
+    Utils.hours_ago(1)
   end
 
   defp handle_response(%{"package" => package}) do

@@ -205,6 +205,13 @@ defmodule WandererKills.Core.Storage.KillmailStore do
     end
   end
 
+  @doc """
+  Get system killmails (alias for list_by_system for API compatibility).
+  """
+  def get_system_killmails(system_id) when is_integer(system_id) do
+    list_by_system(system_id)
+  end
+
   # ============================================================================
   # System Operations
   # ============================================================================

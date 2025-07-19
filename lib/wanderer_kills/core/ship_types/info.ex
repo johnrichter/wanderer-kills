@@ -20,7 +20,7 @@ defmodule WandererKills.Core.ShipTypes.Info do
   """
   @spec get_ship_type(integer()) :: {:ok, map()} | {:error, term()}
   def get_ship_type(type_id) when is_integer(type_id) and type_id > 0 do
-    case Cache.get(:ship_types, type_id) do
+    case Cache.get(:esi_data, "ship_type:#{type_id}") do
       {:ok, _data} = result ->
         result
 

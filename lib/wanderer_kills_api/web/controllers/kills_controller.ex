@@ -1,0 +1,269 @@
+defmodule WandererKills.Api.Web.KillsController do
+  @moduledoc """
+  Controller for kill-related API endpoints.
+
+  This controller provides endpoints for fetching killmails, cached data,
+  and kill counts as specified in the WandererKills API interface.
+  """
+
+  use Phoenix.Controller, namespace: WandererKills.Api.Web
+  use OpenApiSpex.ControllerSpecs
+
+  import WandererKills.Api.Web.Api.Validators
+  require Logger
+  alias WandererKills.Ingest.Killmails.ZkbClient
+  alias WandererKills.Core.Storage.KillmailStore
+  alias WandererKills.Core.Support.Error
+
+  operation(:list,
+    summary: "List kills for a system",
+    description: "Fetches killmail data for a specific system with optional time filtering",
+    parameters: [
+      system_id: [
+        in: :path,
+        description: "EVE Online system ID",
+        type: :integer,
+        required: true,
+        example: 30_000_142
+      ],
+      since_hours: [
+        in: :query,
+        description: "Fetch kills from the last N hours (default: 24)",
+        type: :integer,
+        required: false,
+        example: 24
+      ],
+      limit: [
+        in: :query,
+        description: "Maximum number of kills to return",
+        type: :integer,
+        required: false,
+        example: 100
+      ]
+    ],
+    responses: %{
+      200 => {"Success", "application/json", WandererKills.Api.Web.Schemas.KillsResponse},
+      400 => {"Invalid parameters", "application/json", WandererKills.Api.Web.Schemas.Error},
+      500 => {"Server error", "application/json", WandererKills.Api.Web.Schemas.Error}
+    }
+  )
+
+  @doc """
+  Lists kills for a specific system with time filtering.
+
+  GET /api/v1/kills/system/:system_id?since_hours=X&limit=Y
+  """
+  @spec list(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def list(conn, %{"system_id" => system_id_str} = params) do
+    with {:ok, system_id} <- validate_system_id(system_id_str),
+         {:ok, since_hours} <- validate_since_hours(Map.get(params, "since_hours", "24")),
+         {:ok, limit} <- validate_limit(Map.get(params, "limit")) do
+      Logger.info("Fetching system kills",
+        system_id: system_id,
+        since_hours: since_hours,
+        limit: limit
+      )
+
+      # Convert parameters to ZkbClient format
+      opts = [past_seconds: since_hours * 3600]
+      
+      case ZkbClient.fetch_system_killmails(system_id, opts) do
+        {:ok, killmails} ->
+          # Apply limit and time filtering
+          filtered_killmails = 
+            killmails
+            |> filter_killmails_by_time(since_hours)
+            |> Enum.take(limit)
+          
+          response = build_cached_response(filtered_killmails, false)
+          render_success(conn, response)
+
+        {:error, reason} ->
+          Logger.error("Failed to fetch system kills",
+            system_id: system_id,
+            error: reason
+          )
+
+          render_error(conn, 500, "Failed to fetch system kills", "FETCH_ERROR", %{
+            reason: inspect(reason)
+          })
+      end
+    else
+      {:error, %Error{}} ->
+        render_error(conn, 400, "Invalid system ID format", "INVALID_SYSTEM_ID")
+    end
+  end
+
+  @doc """
+  Fetches kills for multiple systems.
+
+  POST /api/v1/kills/systems
+  Body: {"system_ids": [int], "since_hours": int, "limit": int}
+  """
+  @spec bulk(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def bulk(conn, params) do
+    with {:ok, system_ids} <- validate_system_ids(Map.get(params, "system_ids")),
+         {:ok, since_hours} <- validate_since_hours(Map.get(params, "since_hours", 24)),
+         {:ok, limit} <- validate_limit(Map.get(params, "limit")) do
+      Logger.info("Fetching kills for multiple systems",
+        system_count: length(system_ids),
+        since_hours: since_hours,
+        limit: limit
+      )
+
+      # Fetch killmails for all systems
+      tasks = Enum.map(system_ids, fn system_id ->
+        Task.async(fn -> fetch_system_killmails_task(system_id, since_hours, limit) end)
+      end)
+      
+      systems_killmails = 
+        tasks
+        |> Enum.map(&Task.await(&1, 30_000))
+        |> Enum.into(%{})
+
+      response = %{
+        systems_kills: systems_killmails,
+        timestamp: DateTime.utc_now() |> DateTime.to_iso8601()
+      }
+
+      render_success(conn, response)
+    else
+      {:error, %Error{type: :invalid_system_ids}} ->
+        render_error(conn, 400, "Invalid system IDs", "INVALID_SYSTEM_IDS")
+
+      {:error, %Error{}} ->
+        render_error(conn, 400, "Invalid parameters", "INVALID_PARAMETERS")
+    end
+  end
+
+  @doc """
+  Returns cached kills for a system.
+
+  GET /api/v1/kills/cached/:system_id
+  """
+  @spec cached(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def cached(conn, %{"system_id" => system_id_str}) do
+    case validate_system_id(system_id_str) do
+      {:ok, system_id} ->
+        Logger.debug("Fetching cached kills", system_id: system_id)
+
+        killmails = KillmailStore.get_system_killmails(system_id) || []
+        response = build_cached_response(killmails, true)
+        render_success(conn, response)
+
+      {:error, %Error{}} ->
+        render_error(conn, 400, "Invalid system ID format", "INVALID_SYSTEM_ID")
+    end
+  end
+
+  @doc """
+  Shows a specific killmail by ID.
+
+  GET /api/v1/killmail/:killmail_id
+  """
+  @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def show(conn, %{"killmail_id" => killmail_id_str}) do
+    case validate_killmail_id(killmail_id_str) do
+      {:ok, killmail_id} ->
+        Logger.debug("Fetching specific killmail", killmail_id: killmail_id)
+
+        case KillmailStore.get(killmail_id) do
+          {:ok, killmail} ->
+            render_success(conn, killmail)
+
+          {:error, _} ->
+            render_error(conn, 404, "Killmail not found", "NOT_FOUND")
+        end
+
+      {:error, %Error{}} ->
+        render_error(conn, 400, "Invalid killmail ID format", "INVALID_KILLMAIL_ID")
+    end
+  end
+
+  @doc """
+  Returns kill count for a system.
+
+  GET /api/v1/kills/count/:system_id
+  """
+  @spec count(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def count(conn, %{"system_id" => system_id_str}) do
+    case validate_system_id(system_id_str) do
+      {:ok, system_id} ->
+        Logger.debug("Fetching system kill count", system_id: system_id)
+
+        {:ok, count} = KillmailStore.get_system_killmail_count(system_id)
+
+        response = %{
+          system_id: system_id,
+          count: count,
+          timestamp: DateTime.utc_now() |> DateTime.to_iso8601()
+        }
+
+        render_success(conn, response)
+
+      {:error, %Error{}} ->
+        render_error(conn, 400, "Invalid system ID format", "INVALID_SYSTEM_ID")
+    end
+  end
+
+  @doc """
+  Handles undefined API routes.
+  """
+  @spec not_found(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def not_found(conn, _params) do
+    render_error(conn, 404, "Not Found", "NOT_FOUND")
+  end
+
+  # Private helper functions
+
+  defp filter_killmails_by_time(killmails, since_hours) do
+    cutoff_time = DateTime.utc_now() |> DateTime.add(-since_hours * 3600, :second)
+    
+    Enum.filter(killmails, fn killmail ->
+      killmail
+      |> get_killmail_time()
+      |> should_include_killmail?(cutoff_time)
+    end)
+  end
+
+  defp get_killmail_time(killmail) do
+    get_in(killmail, ["kill_time"]) || get_in(killmail, ["killmail_time"])
+  end
+
+  defp should_include_killmail?(nil, _cutoff_time), do: true
+  defp should_include_killmail?(time_str, cutoff_time) do
+    case DateTime.from_iso8601(time_str) do
+      {:ok, kill_time, _} -> DateTime.compare(kill_time, cutoff_time) != :lt
+      _ -> true
+    end
+  end
+
+  defp fetch_system_killmails_task(system_id, since_hours, limit) do
+    opts = [past_seconds: since_hours * 3600]
+    case ZkbClient.fetch_system_killmails(system_id, opts) do
+      {:ok, killmails} ->
+        filtered = 
+          killmails
+          |> filter_killmails_by_time(since_hours)
+          |> Enum.take(limit)
+        {system_id, filtered}
+      {:error, _} ->
+        {system_id, []}
+    end
+  end
+
+  @spec build_cached_response(list(), boolean(), term()) :: map()
+  defp build_cached_response(killmails, cached, error \\ nil) do
+    base_response = %{
+      kills: killmails,
+      timestamp: DateTime.utc_now() |> DateTime.to_iso8601(),
+      cached: cached
+    }
+
+    if error do
+      Map.put(base_response, :error, error)
+    else
+      base_response
+    end
+  end
+end

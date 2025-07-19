@@ -8,7 +8,7 @@ defmodule WandererKills.Subs.Subscriptions.Broadcaster do
 
   require Logger
 
-  alias WandererKills.Core.Support.PubSubTopics
+  alias WandererKills.Core.Support.Utils
 
   @pubsub_name WandererKills.PubSub
 
@@ -43,15 +43,15 @@ defmodule WandererKills.Subs.Subscriptions.Broadcaster do
     Logger.debug("Broadcasting killmail update", system_id: system_id, kills_count: length(kills))
 
     # Broadcast to system-specific topic
-    system_topic = PubSubTopics.system_topic(system_id)
+    system_topic = Utils.system_topic(system_id)
     :ok = Phoenix.PubSub.broadcast(@pubsub_name, system_topic, message)
 
     # Broadcast to detailed system topic as well
-    detailed_topic = PubSubTopics.system_detailed_topic(system_id)
+    detailed_topic = Utils.system_detailed_topic(system_id)
     :ok = Phoenix.PubSub.broadcast(@pubsub_name, detailed_topic, message)
 
     # Broadcast to all systems topic
-    all_systems_topic = PubSubTopics.all_systems_topic()
+    all_systems_topic = Utils.all_systems_topic()
     :ok = Phoenix.PubSub.broadcast(@pubsub_name, all_systems_topic, message)
 
     # Also broadcast SSE-formatted messages for SSE subscribers
@@ -88,11 +88,11 @@ defmodule WandererKills.Subs.Subscriptions.Broadcaster do
     }
 
     # Broadcast to system-specific topic
-    system_topic = PubSubTopics.system_topic(system_id)
+    system_topic = Utils.system_topic(system_id)
     :ok = Phoenix.PubSub.broadcast(@pubsub_name, system_topic, message)
 
     # Broadcast to detailed system topic as well
-    detailed_topic = PubSubTopics.system_detailed_topic(system_id)
+    detailed_topic = Utils.system_detailed_topic(system_id)
     :ok = Phoenix.PubSub.broadcast(@pubsub_name, detailed_topic, message)
 
     Logger.debug("Broadcasting killmail count update", system_id: system_id, count: count)
@@ -109,14 +109,14 @@ defmodule WandererKills.Subs.Subscriptions.Broadcaster do
   # Private Functions
 
   defp broadcast_sse_messages(system_id, kills) do
-    alias WandererKills.SSE.Broadcaster, as: SSEBroadcaster
+    alias WandererKills.Api.Sse.Broadcaster, as: SSEBroadcaster
 
     # Broadcast to system topic
-    system_topic = PubSubTopics.system_topic(system_id)
+    system_topic = Utils.system_topic(system_id)
     system_result = SSEBroadcaster.broadcast_killmails(system_topic, kills)
 
     # Broadcast to all systems topic
-    all_systems_topic = PubSubTopics.all_systems_topic()
+    all_systems_topic = Utils.all_systems_topic()
     all_systems_result = SSEBroadcaster.broadcast_killmails(all_systems_topic, kills)
 
     # Handle errors

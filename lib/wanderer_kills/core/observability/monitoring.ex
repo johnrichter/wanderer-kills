@@ -45,10 +45,8 @@ defmodule WandererKills.Core.Observability.Monitoring do
   require Logger
   alias WandererKills.Core.Cache
   alias WandererKills.Core.EtsOwner
-  alias WandererKills.Core.Observability.Metrics
-  alias WandererKills.Core.Support.Clock
+  alias WandererKills.Core.Observability.{Health, Metrics}
 
-  @cache_names [:wanderer_cache]
   @health_check_interval :timer.minutes(5)
   @summary_interval :timer.minutes(5)
 
@@ -85,7 +83,8 @@ defmodule WandererKills.Core.Observability.Monitoring do
   """
   @spec check_health() :: {:ok, map()} | {:error, term()}
   def check_health do
-    GenServer.call(__MODULE__, :check_health)
+    # Delegate to the new consolidated Health module
+    Health.check_health()
   end
 
   @doc """
@@ -113,7 +112,8 @@ defmodule WandererKills.Core.Observability.Monitoring do
   """
   @spec get_metrics() :: {:ok, map()} | {:error, term()}
   def get_metrics do
-    GenServer.call(__MODULE__, :get_metrics)
+    # Delegate to the new consolidated Health module
+    Health.get_metrics()
   end
 
   @doc """
@@ -310,16 +310,18 @@ defmodule WandererKills.Core.Observability.Monitoring do
     {:ok, state}
   end
 
+  # Health and metrics checks now delegated to Health module
+  # Keeping these for backward compatibility if called directly
   @impl true
   def handle_call(:check_health, _from, state) do
-    health = build_comprehensive_health_status()
-    {:reply, {:ok, health}, state}
+    result = Health.check_health()
+    {:reply, result, state}
   end
 
   @impl true
   def handle_call(:get_metrics, _from, state) do
-    metrics = build_comprehensive_metrics()
-    {:reply, {:ok, metrics}, state}
+    result = Health.get_metrics()
+    {:reply, result, state}
   end
 
   @impl true
@@ -372,7 +374,8 @@ defmodule WandererKills.Core.Observability.Monitoring do
   @impl true
   def handle_info(:check_health, state) do
     Logger.debug("[Monitoring] Running periodic health check")
-    _health = build_comprehensive_health_status()
+    # Delegate to Health module for consistency
+    _health = Health.check_health()
     schedule_health_check()
     {:noreply, state}
   end
@@ -427,82 +430,7 @@ defmodule WandererKills.Core.Observability.Monitoring do
     Process.send_after(self(), :log_parser_summary, @summary_interval)
   end
 
-  @spec build_comprehensive_health_status() :: map()
-  defp build_comprehensive_health_status do
-    cache_checks = Enum.map(@cache_names, &build_cache_health_check/1)
-    sse_health = build_sse_health_check()
-
-    all_healthy = Enum.all?(cache_checks, & &1.healthy) and sse_health.healthy
-
-    %{
-      healthy: all_healthy,
-      timestamp: Clock.now_iso8601(),
-      version: get_app_version(),
-      uptime_seconds: get_uptime_seconds(),
-      caches: cache_checks,
-      sse: sse_health,
-      system: get_system_info()
-    }
-  end
-
-  @spec build_comprehensive_metrics() :: map()
-  defp build_comprehensive_metrics do
-    cache_metrics = Enum.map(@cache_names, &build_cache_metrics/1)
-    sse_metrics = build_sse_metrics()
-
-    %{
-      timestamp: Clock.now_iso8601(),
-      uptime_seconds: get_uptime_seconds(),
-      caches: cache_metrics,
-      sse: sse_metrics,
-      system: get_system_info(),
-      rate_limiter: collect_rate_limiter_metrics(),
-      aggregate: %{
-        total_cache_size: Enum.sum(Enum.map(cache_metrics, &Map.get(&1, :size, 0))),
-        average_hit_rate: calculate_average_hit_rate(cache_metrics)
-      }
-    }
-  end
-
-  @spec build_cache_health_check(atom()) :: map()
-  defp build_cache_health_check(cache_name) do
-    case Cache.health() do
-      {:ok, health} ->
-        Map.put(health, :name, cache_name)
-    end
-  rescue
-    error ->
-      Logger.error(
-        "[Monitoring] Cache health check exception for #{cache_name}: #{inspect(error)}"
-      )
-
-      %{name: cache_name, healthy: false, status: "unavailable"}
-  end
-
-  @spec build_cache_metrics(atom()) :: map()
-  defp build_cache_metrics(cache_name) do
-    case Cache.stats() do
-      {:ok, stats} ->
-        size = Map.get(stats, :size, 0)
-
-        %{
-          name: cache_name,
-          size: size,
-          hit_rate: Map.get(stats, :hit_rate, 0.0),
-          miss_rate: Map.get(stats, :miss_rate, 0.0),
-          evictions: Map.get(stats, :evictions, 0),
-          operations: Map.get(stats, :operations, 0),
-          memory: Map.get(stats, :memory, 0)
-        }
-
-      {:error, reason} ->
-        Logger.error(
-          "[Monitoring] Cache metrics collection failed for #{cache_name}: #{inspect(reason)}"
-        )
-
-        %{name: cache_name, error: "Unable to retrieve stats", reason: inspect(reason)}
-    end
-  end
+  # Health and metrics building functions removed - now delegated to Health module
 
   @spec get_cache_stats_internal(atom()) :: {:ok, map()} | {:error, term()}
   defp get_cache_stats_internal(_cache_name) do
@@ -510,142 +438,5 @@ defmodule WandererKills.Core.Observability.Monitoring do
     Cache.stats()
   end
 
-  @spec get_system_info() :: map()
-  defp get_system_info do
-    memory_info = :erlang.memory()
-
-    %{
-      memory: %{
-        total: memory_info[:total],
-        processes: memory_info[:processes],
-        atom: memory_info[:atom],
-        binary: memory_info[:binary]
-      },
-      processes: %{
-        count: :erlang.system_info(:process_count),
-        limit: :erlang.system_info(:process_limit)
-      },
-      ports: %{
-        count: :erlang.system_info(:port_count),
-        limit: :erlang.system_info(:port_limit)
-      },
-      schedulers: :erlang.system_info(:schedulers),
-      run_queue: :erlang.statistics(:run_queue),
-      ets_tables: length(:ets.all())
-    }
-  rescue
-    error ->
-      Logger.warning("Failed to collect system info: #{inspect(error)}")
-      %{error: "System info collection failed"}
-  end
-
-  @spec calculate_average_hit_rate([map()]) :: float()
-  defp calculate_average_hit_rate(cache_metrics) do
-    valid_metrics = Enum.reject(cache_metrics, &Map.has_key?(&1, :error))
-
-    case valid_metrics do
-      [] ->
-        0.0
-
-      metrics ->
-        hit_rates = Enum.map(metrics, &Map.get(&1, :hit_rate, 0.0))
-        Enum.sum(hit_rates) / length(hit_rates)
-    end
-  end
-
-  defp get_app_version do
-    Application.spec(:wanderer_kills, :vsn)
-    |> to_string()
-  rescue
-    _ -> "unknown"
-  end
-
-  defp get_uptime_seconds do
-    :erlang.statistics(:wall_clock)
-    |> elem(0)
-    |> div(1000)
-  end
-
-  @spec collect_rate_limiter_metrics() :: map()
-  defp collect_rate_limiter_metrics do
-    features = Application.get_env(:wanderer_kills, :features, [])
-
-    base_metrics = %{
-      smart_rate_limiting_enabled: features[:smart_rate_limiting] || false,
-      request_coalescing_enabled: features[:request_coalescing] || false
-    }
-
-    smart_limiter_stats = collect_smart_limiter_stats(features[:smart_rate_limiting])
-    coalescer_stats = collect_coalescer_stats(features[:request_coalescing])
-
-    Map.merge(base_metrics, %{
-      smart_rate_limiter: smart_limiter_stats,
-      request_coalescer: coalescer_stats
-    })
-  end
-
-  defp collect_smart_limiter_stats(true) do
-    case WandererKills.Ingest.SmartRateLimiter.get_stats() do
-      {:ok, stats} ->
-        %{
-          queue_size: stats.queue_size,
-          pending_requests: stats.pending_requests,
-          current_tokens: stats.current_tokens,
-          circuit_state: stats.circuit_state,
-          failure_count: stats.failure_count,
-          detected_window_ms: stats.detected_window_ms
-        }
-
-      {:error, reason} ->
-        %{error: "smart_rate_limiter_unreachable", reason: inspect(reason)}
-
-      _ ->
-        %{error: "smart_rate_limiter_unreachable"}
-    end
-  end
-
-  defp collect_smart_limiter_stats(_), do: %{}
-
-  defp collect_coalescer_stats(true) do
-    case WandererKills.Ingest.RequestCoalescer.get_stats() do
-      {:ok, stats} ->
-        %{
-          pending_requests: stats.pending_requests,
-          total_requesters: stats.total_requesters
-        }
-
-      {:error, reason} ->
-        %{error: "request_coalescer_unreachable", reason: inspect(reason)}
-
-      _ ->
-        %{error: "request_coalescer_unreachable"}
-    end
-  end
-
-  defp collect_coalescer_stats(_), do: %{}
-
-  @spec build_sse_health_check() :: map()
-  defp build_sse_health_check do
-    # SSE connections are now managed by sse_phoenix_pubsub library
-    %{
-      healthy: true,
-      status: "managed_by_library",
-      active_connections: 0,
-      max_connections: 0,
-      utilization: 0.0
-    }
-  end
-
-  @spec build_sse_metrics() :: map()
-  defp build_sse_metrics do
-    # SSE connections are now managed by sse_phoenix_pubsub library
-    %{
-      connections_active: 0,
-      connections_total: 0,
-      connections_closed: 0,
-      events_sent: 0,
-      connections_by_ip: 0,
-      manager_status: "managed_by_library"
-    }
-  end
+  # Helper functions removed - now part of Health module
 end

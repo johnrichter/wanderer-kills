@@ -14,7 +14,6 @@ defmodule WandererKills.Core.Observability.UnifiedStatus do
   alias WandererKills.Core.Cache
   alias WandererKills.Core.EtsOwner
   alias WandererKills.Core.Observability.{ApiTracker, WebSocketStats}
-  alias WandererKills.Ingest.RateLimiter
 
   @report_interval_ms 5 * 60 * 1_000
 
@@ -239,7 +238,7 @@ defmodule WandererKills.Core.Observability.UnifiedStatus do
   defp format_ws_metrics(stats) do
     # Get broadcast metrics from telemetry
     telemetry_metrics =
-      safe_apply(WandererKills.Core.Observability.TelemetryMetrics, :get_metrics, [], %{})
+      safe_apply(WandererKills.Core.Observability.Telemetry, :get_metrics, [], %{})
 
     %{
       connections_active: get_in(stats, [:connections, :active]) || 0,
@@ -397,7 +396,7 @@ defmodule WandererKills.Core.Observability.UnifiedStatus do
 
     # Get telemetry metrics for webhook/preload tracking
     telemetry_metrics =
-      safe_apply(WandererKills.Core.Observability.TelemetryMetrics, :get_metrics, [], %{})
+      safe_apply(WandererKills.Core.Observability.Telemetry, :get_metrics, [], %{})
 
     # Count active supervised tasks (simplified approach)
     active_tasks = count_active_preload_tasks()
@@ -467,7 +466,7 @@ defmodule WandererKills.Core.Observability.UnifiedStatus do
   defp collect_sse_metrics do
     # Get telemetry metrics for SSE event tracking
     telemetry_metrics =
-      safe_apply(WandererKills.Core.Observability.TelemetryMetrics, :get_metrics, [], %{})
+      safe_apply(WandererKills.Core.Observability.Telemetry, :get_metrics, [], %{})
 
     # Extract SSE-specific telemetry metrics
     sse_telemetry = Map.get(telemetry_metrics, :sse, %{})

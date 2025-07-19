@@ -1,96 +1,52 @@
 defmodule WandererKills.Ingest.Http.ClientBehaviour do
   @moduledoc """
-  Behaviour for HTTP client implementations.
+  Ingest-specific HTTP client behaviour that extends Core.Http.Behaviour.
 
-  This behaviour standardizes HTTP operations across ESI, ZKB, and other
-  external service clients. It provides a consistent interface for HTTP
-  operations with built-in rate limiting, retries, and error handling.
+  This behaviour adds ingest-specific operations for external API interactions
+  while maintaining compatibility with the core HTTP interface.
 
   ## Implementation Notes
 
   Implementations of this behaviour should:
-  - Handle rate limiting (429 responses) appropriately
-  - Retry transient failures with exponential backoff
+  - Implement the Core.Http.Behaviour interface
+  - Handle service-specific configurations (ESI, ZKB timeouts)
+  - Provide parameter encoding/validation for external APIs
   - Return standardized error responses using `WandererKills.Core.Support.Error`
-  - Parse JSON responses automatically unless `:raw` option is set
   - Emit telemetry events for monitoring
 
   ## Example Implementation
 
-      defmodule MyHttpClient do
+      defmodule MyIngestHttpClient do
         @behaviour WandererKills.Ingest.Http.ClientBehaviour
+        @behaviour WandererKills.Core.Http.Behaviour
 
-        @impl true
+        @impl WandererKills.Core.Http.Behaviour
         def get(url, headers, options) do
           # Implementation with retries and error handling
         end
       end
   """
 
-  alias WandererKills.Core.Support.Error
-
-  @typedoc "HTTP URL string"
-  @type url :: String.t()
-
-  @typedoc "HTTP headers as key-value pairs"
-  @type headers :: [{String.t(), String.t()}]
-
-  @typedoc """
-  Request options:
-  - `:params` - Query parameters (keyword list or map)
-  - `:timeout` - Request timeout in milliseconds
-  - `:raw` - If true, return raw response without JSON parsing
-  - `:retries` - Number of retry attempts
-  """
-  @type options :: keyword()
-
-  @typedoc "HTTP response body (parsed JSON or raw binary)"
-  @type response_body :: map() | list() | binary()
-
-  @typedoc "Standard response tuple"
-  @type response :: {:ok, response_body()} | {:error, Error.t()}
+  # This behaviour extends the Core.Http.Behaviour
+  # Implementations should also implement @behaviour WandererKills.Core.Http.Behaviour
 
   @doc """
-  Performs a GET request.
-
-  ## Parameters
-  - `url` - The URL to request
-  - `headers` - Additional HTTP headers
-  - `options` - Request options
-
-  ## Returns
-  - `{:ok, body}` - Successful response with parsed body
-  - `{:error, error}` - Error with standardized error struct
+  Builds ZKB-specific request options with proper timeouts and parameters.
   """
-  @callback get(url(), headers(), options()) :: response()
+  @callback build_zkb_request_opts(keyword()) :: keyword()
 
   @doc """
-  Performs a GET request with built-in rate limiting.
-
-  This is the preferred method for external API calls as it handles
-  rate limiting automatically.
-
-  ## Parameters
-  - `url` - The URL to request
-  - `options` - Request options (headers should be in options)
-
-  ## Returns
-  - `{:ok, body}` - Successful response with parsed body
-  - `{:error, error}` - Error with standardized error struct
+  Builds ESI-specific request options with proper timeouts and parameters.
   """
-  @callback get_with_rate_limit(url(), options()) :: response()
+  @callback build_esi_request_opts(keyword()) :: keyword()
 
   @doc """
-  Performs a POST request with JSON body.
-
-  ## Parameters
-  - `url` - The URL to post to
-  - `body` - The request body (will be JSON encoded)
-  - `options` - Request options
-
-  ## Returns
-  - `{:ok, response_body}` - Successful response with parsed body
-  - `{:error, error}` - Error with standardized error struct
+  Builds ZKB-specific query parameters with validation.
   """
-  @callback post(url(), map(), options()) :: response()
+  @callback build_zkb_params(keyword()) :: keyword()
+
+  @doc """
+  Builds ESI-specific query parameters.
+  """
+  @callback build_esi_params(keyword()) :: keyword()
 end

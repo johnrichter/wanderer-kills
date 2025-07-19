@@ -1,14 +1,13 @@
 defmodule WandererKills.Ingest.Http.Client do
   @moduledoc """
-  Core HTTP client that handles rate limiting, retries, and common HTTP functionality.
+  Ingest-specific HTTP client that extends Core.Http functionality.
 
-  This module provides a robust HTTP client implementation that handles:
-    - Rate limiting and backoff
-    - Automatic retries with exponential backoff
-    - JSON response parsing
-    - Error handling and logging
-    - Custom error types for different failure scenarios
-    - Telemetry for monitoring HTTP calls
+  This module provides ingest-specific HTTP operations by building upon
+  the foundational Core.Http module. It adds:
+    - Service-specific timeout configurations (ESI, ZKB)
+    - Ingest-specific retry strategies
+    - Custom parameter handling for external APIs
+    - Service-specific error handling patterns
 
   ## Usage
 
@@ -23,48 +22,28 @@ defmodule WandererKills.Ingest.Http.Client do
       ]
       {:ok, response} = WandererKills.Ingest.Http.Client.get_with_rate_limit("https://api.example.com/data", opts)
 
-  ## Error Handling
+  ## Architecture
 
-  The module defines several custom error types (in `WandererKills.Core.Support.Error`):
-    - `ConnectionError` - Raised when a connection fails
-    - `TimeoutError` - Raised when a request times out
-    - `RateLimitError` - Raised when rate limit is exceeded
-
-  All functions return either `{:ok, result}` or `{:error, reason}` tuples.
-
-  ## Telemetry
-
-  The module emits the following telemetry events:
-
-  - `[:wanderer_kills, :http, :request, :start]` - When a request starts
-    - Metadata: `%{method: "GET", url: url}`
-  - `[:wanderer_kills, :http, :request, :stop]` - When a request completes
-    - Metadata: `%{method: "GET", url: url, status_code: status}` on success
-    - Metadata: `%{method: "GET", url: url, error: reason}` on failure
+  This module implements the Core.Http.Behaviour and delegates most operations
+  to WandererKills.Core.Http, while adding ingest-specific customizations.
   """
+
+  @behaviour WandererKills.Core.Http.Behaviour
+  @behaviour WandererKills.Ingest.Http.ClientBehaviour
 
   require Logger
 
-  alias WandererKills.Core.Observability.Telemetry
-  alias WandererKills.Core.Support.{Error, Retry}
+  alias WandererKills.Core.Http
+  alias WandererKills.Ingest.Http.Param
 
-  # Compile-time configuration
-  @default_timeout_ms Application.compile_env(
-                        :wanderer_kills,
-                        [:http, :default_timeout_ms],
-                        10_000
-                      )
+  # Ingest-specific configuration
   @esi_timeout_ms Application.compile_env(:wanderer_kills, [:esi, :request_timeout_ms], 30_000)
-  @max_retries Application.compile_env(:wanderer_kills, [:http, :retry, :max_retries], 3)
-  @base_delay Application.compile_env(:wanderer_kills, [:http, :retry, :base_delay], 1000)
-  @max_delay Application.compile_env(:wanderer_kills, [:http, :retry, :max_delay], 30_000)
+  @zkb_timeout_ms Application.compile_env(:wanderer_kills, [:zkb, :request_timeout_ms], 15_000)
 
   @type url :: String.t()
   @type headers :: [{String.t(), String.t()}]
   @type opts :: keyword()
   @type response :: {:ok, map()} | {:error, term()}
-
-  @user_agent "(wanderer-kills@proton.me; +https://github.com/wanderer-industries/wanderer-kills)"
 
   # Get the configured HTTP client implementation
   defp http_client do
@@ -72,28 +51,15 @@ defmodule WandererKills.Ingest.Http.Client do
   end
 
   # ============================================================================
-  # HTTP Client Configuration (from ClientProvider)
+  # Ingest-specific HTTP Configuration
   # ============================================================================
 
   @doc """
   Gets default HTTP headers for API requests.
-
-  ## Options
-  - `:user_agent` - Custom user agent (defaults to application user agent)
-  - `:accept` - Accept header (defaults to "application/json")
-  - `:encoding` - Accept-Encoding header (defaults to "gzip")
   """
   @spec default_headers(keyword()) :: [{String.t(), String.t()}]
   def default_headers(opts \\ []) do
-    user_agent = Keyword.get(opts, :user_agent, @user_agent)
-    accept = Keyword.get(opts, :accept, "application/json")
-    encoding = Keyword.get(opts, :encoding, "gzip")
-
-    [
-      {"User-Agent", user_agent},
-      {"Accept", accept},
-      {"Accept-Encoding", encoding}
-    ]
+    Http.default_headers(opts)
   end
 
   @doc """
@@ -101,7 +67,7 @@ defmodule WandererKills.Ingest.Http.Client do
   """
   @spec eve_api_headers() :: [{String.t(), String.t()}]
   def eve_api_headers do
-    default_headers()
+    Http.eve_api_headers()
   end
 
   @doc """
@@ -109,7 +75,7 @@ defmodule WandererKills.Ingest.Http.Client do
   """
   @spec default_timeout() :: integer()
   def default_timeout do
-    @default_timeout_ms
+    Http.default_timeout()
   end
 
   @doc """
@@ -118,6 +84,14 @@ defmodule WandererKills.Ingest.Http.Client do
   @spec esi_timeout() :: integer()
   def esi_timeout do
     @esi_timeout_ms
+  end
+
+  @doc """
+  Gets ZKB-specific timeout from configuration.
+  """
+  @spec zkb_timeout() :: integer()
+  def zkb_timeout do
+    @zkb_timeout_ms
   end
 
   @doc """
@@ -130,468 +104,133 @@ defmodule WandererKills.Ingest.Http.Client do
   """
   @spec build_request_opts(keyword()) :: keyword()
   def build_request_opts(opts \\ []) do
-    timeout = Keyword.get(opts, :timeout, default_timeout())
-    custom_headers = Keyword.get(opts, :headers, [])
-    params = Keyword.get(opts, :params, [])
-
-    headers = default_headers() ++ custom_headers
-
-    [
-      headers: headers,
-      params: filter_params(params),
-      timeout: timeout,
-      recv_timeout: timeout
-    ]
+    Http.build_request_opts(opts)
   end
-
-  @spec filter_params(keyword()) :: keyword()
-  defp filter_params(params) do
-    params
-    |> Enum.reject(fn {_key, value} -> is_nil(value) end)
-    |> Enum.map(fn
-      {key, true} -> {key, "true"}
-      {key, false} -> {key, "false"}
-      {key, value} when is_integer(value) -> {key, Integer.to_string(value)}
-      {key, value} -> {key, value}
-    end)
-  end
-
-  # Real HTTP implementation using Req
-  def real_get(url, headers, raw, into) do
-    Req.get(url, headers: headers, raw: raw, into: into)
-  end
-
-  # Implementation callbacks (not part of behaviour)
 
   # ============================================================================
-  # HttpClient Behaviour Implementation
+  # Core.Http.Behaviour Implementation
   # ============================================================================
 
-  @doc """
-  Makes a GET request.
-
-  This is a simplified version that delegates to get_with_rate_limit/2.
-  """
-  @spec get(url(), headers(), opts()) :: response()
+  @impl true
   def get(url, headers \\ [], options \\ []) do
-    opts = Keyword.merge(options, headers: headers)
-    get_with_rate_limit(url, opts)
-  end
-
-  @doc """
-  Makes a POST request with JSON payload.
-
-  ## Parameters
-  - `url` - The URL to post to
-  - `body` - The JSON payload (will be encoded automatically)
-  - `options` - Request options (headers, timeout, etc.)
-
-  ## Returns
-  - `{:ok, response}` - On success
-  - `{:error, reason}` - On failure
-  """
-  @spec post(url(), map(), opts()) :: response()
-  def post(url, body, options \\ []) do
-    # Check if we should use a mock client
     case http_client() do
       __MODULE__ ->
-        # Use the real implementation
-        default_headers = [{"content-type", "application/json"}]
-        headers = Keyword.get(options, :headers, []) ++ default_headers
-        opts = Keyword.put(options, :headers, headers)
-
-        Retry.retry_with_backoff(
-          fn ->
-            do_post(url, body, opts)
-          end,
-          operation_name: "HTTP POST #{url}"
-        )
-
+        Http.get(url, headers, options)
       mock_client ->
-        # Use mock implementation directly
+        mock_client.get(url, headers, options)
+    end
+  end
+
+  @impl true
+  def get_with_rate_limit(url, opts \\ []) do
+    case http_client() do
+      __MODULE__ ->
+        Http.get_with_rate_limit(url, opts)
+      mock_client ->
+        mock_client.get_with_rate_limit(url, opts)
+    end
+  end
+
+  @impl true
+  def post(url, body, options \\ []) do
+    case http_client() do
+      __MODULE__ ->
+        Http.post(url, body, options)
+      mock_client ->
         mock_client.post(url, body, options)
     end
   end
 
   # ============================================================================
-  # Main Implementation
+  # Ingest-specific HTTP utilities
   # ============================================================================
 
-  @doc """
-  Makes a GET request with rate limiting and retries.
-
-  ## Options
-    - `:params` - Query parameters (default: [])
-    - `:headers` - HTTP headers (default: [])
-    - `:timeout` - Request timeout in milliseconds (default: 30_000)
-    - `:recv_timeout` - Receive timeout in milliseconds (default: 60_000)
-    - `:raw` - If true, returns raw response body without JSON parsing (default: false)
-    - `:into` - Optional module to decode the response into (default: nil)
-    - `:retries` - Number of retry attempts (default: 3)
-
-  ## Returns
-    - `{:ok, response}` - On success, response is either a map (parsed JSON) or raw body
-    - `{:error, reason}` - On failure, reason can be:
-      - `:not_found` - HTTP 404
-      - `:rate_limited` - HTTP 429 (after exhausting retries)
-      - `"HTTP status"` - Other HTTP errors
-      - Other error terms for network/parsing failures
-
-  ## Examples
-
-  ```elixir
-  # Basic request
-  {:ok, response} = get_with_rate_limit("https://api.example.com/data")
-
-  # With options
-  {:ok, response} = get_with_rate_limit("https://api.example.com/data",
-    params: [query: "value"],
-    headers: [{"authorization", "Bearer token"}],
-    timeout: 5_000
-  )
-  ```
-  """
-  @spec get_with_rate_limit(url(), opts()) :: response()
-  def get_with_rate_limit(url, opts \\ []) do
-    # Check if we should use a mock client
-    case http_client() do
-      __MODULE__ ->
-        # Use the real implementation
-        do_get_with_rate_limit(url, opts)
-
-      mock_client ->
-        # Use mock implementation directly
-        mock_client.get_with_rate_limit(url, opts)
-    end
+  @impl WandererKills.Ingest.Http.ClientBehaviour
+  def build_zkb_request_opts(opts \\ []) do
+    opts
+    |> Keyword.put_new(:timeout, @zkb_timeout_ms)
+    |> build_request_opts()
   end
 
-  # The real implementation moved to a private function
-  defp do_get_with_rate_limit(url, opts) do
-    headers = Keyword.get(opts, :headers, [])
-    raw = Keyword.get(opts, :raw, false)
-    into = Keyword.get(opts, :into)
-
-    # Merge default headers with custom headers
-    merged_headers = default_headers() ++ headers
-
-    case do_get(url, merged_headers, raw, into) do
-      {:ok, response} ->
-        {:ok, response}
-
-      {:error, %Error{type: :timeout}} ->
-        {:error, Error.http_error(:timeout, "Request to #{url} timed out", true)}
-
-      {:error, %Error{type: :connection_failed}} ->
-        {:error, Error.http_error(:connection_failed, "Connection failed for #{url}", true)}
-
-      {:error, :rate_limited} ->
-        {:error, Error.http_error(:rate_limited, "Rate limit exceeded for #{url}", true)}
-
-      {:error, reason} ->
-        {:error, Error.http_error(:request_failed, "Request failed: #{inspect(reason)}", false)}
-    end
-  end
-
-  @spec do_get(url(), headers(), boolean(), module() | nil) :: {:ok, term()} | {:error, term()}
-  defp do_get(url, headers, raw, into) do
-    start_time = System.monotonic_time()
-
-    Telemetry.http_request_start("GET", url)
-
-    result =
-      case real_get(url, headers, raw, into) do
-        {:ok, %{status: status} = resp} ->
-          handle_status_code(status, resp)
-
-        {:error, %{reason: :timeout}} ->
-          {:error, Error.http_error(:timeout, "Request to #{url} timed out", true)}
-
-        {:error, %{reason: :econnrefused}} ->
-          {:error, Error.http_error(:connection_failed, "Connection refused for #{url}", true)}
-
-        {:error, reason} ->
-          {:error, reason}
-      end
-
-    duration = System.monotonic_time() - start_time
-
-    case result do
-      {:ok, %{status: status}} ->
-        Telemetry.http_request_stop("GET", url, duration, status)
-
-      {:error, reason} ->
-        Telemetry.http_request_error("GET", url, duration, reason)
-    end
-
-    result
-  end
-
-  @spec do_post(url(), map(), opts()) :: {:ok, term()} | {:error, term()}
-  defp do_post(url, body, opts) do
-    start_time = System.monotonic_time()
-
-    Telemetry.http_request_start("POST", url)
-
-    headers = Keyword.get(opts, :headers, [])
-    timeout = Keyword.get(opts, :timeout, 10_000)
-
-    result =
-      case Req.post(url, json: body, headers: headers, receive_timeout: timeout) do
-        {:ok, %Req.Response{status: status, body: body}} ->
-          handle_status_code(status, %{status: status, body: body})
-
-        {:error, %{reason: :timeout}} ->
-          {:error, Error.http_error(:timeout, "Request to #{url} timed out", true)}
-
-        {:error, %{reason: :econnrefused}} ->
-          {:error, Error.http_error(:connection_failed, "Connection refused for #{url}", true)}
-
-        {:error, reason} ->
-          {:error, reason}
-      end
-
-    duration = System.monotonic_time() - start_time
-
-    case result do
-      {:ok, %{status: status}} ->
-        Telemetry.http_request_stop("POST", url, duration, status)
-
-      {:error, reason} ->
-        Telemetry.http_request_error("POST", url, duration, reason)
-    end
-
-    result
+  @impl WandererKills.Ingest.Http.ClientBehaviour
+  def build_esi_request_opts(opts \\ []) do
+    opts
+    |> Keyword.put_new(:timeout, @esi_timeout_ms)
+    |> build_request_opts()
   end
 
   @doc """
   Centralized HTTP status code handling.
-
-  This function provides unified status code handling for all HTTP clients
-  in the application, using configuration-driven status code mappings.
-
-  ## Parameters
-  - `status` - HTTP status code
-  - `response` - HTTP response map (optional, defaults to empty map)
-
-  ## Returns
-  - `{:ok, response}` - For successful status codes (200-299)
-  - `{:error, :not_found}` - For 404 status
-  - `{:error, :rate_limited}` - For 429 status
-  - `{:error, "HTTP {status}"}` - For other error status codes
-
-  ## Examples
-
-  ```elixir
-  # Success case
-  {:ok, response} = handle_status_code(200, %{body: "data"})
-
-  # Not found
-  {:error, :not_found} = handle_status_code(404)
-
-  # Rate limited
-  {:error, :rate_limited} = handle_status_code(429)
-
-  # Other errors
-  {:error, "HTTP 500"} = handle_status_code(500)
-  ```
+  Delegates to Core.Http for consistency.
   """
   @spec handle_status_code(integer(), map()) :: {:ok, map()} | {:error, term()}
   def handle_status_code(status, resp \\ %{}) do
-    case map_status_code(status) do
-      :ok -> {:ok, resp}
-      error -> error
-    end
+    Http.handle_status_code(status, resp)
   end
 
   # ============================================================================
-  # Consolidated Utility Functions (from Http.Util)
+  # Consolidated Utility Functions (delegated to Core.Http)
   # ============================================================================
 
   @doc """
   Standard request with telemetry and error handling.
-
-  Provides consistent request patterns with automatic telemetry,
-  logging, and error handling across all HTTP clients.
+  Delegates to Core.Http for consistency.
   """
   @spec request_with_telemetry(url(), atom(), keyword()) :: response()
   def request_with_telemetry(url, service, opts \\ []) do
-    operation = Keyword.get(opts, :operation, :http_request)
-    request_opts = build_request_opts(opts)
-
-    Logger.debug("Starting HTTP request",
-      url: url,
-      service: service,
-      operation: operation
-    )
-
-    case get_with_rate_limit(url, request_opts) do
-      {:ok, response} ->
-        Logger.debug("HTTP request successful",
-          url: url,
-          service: service,
-          operation: operation,
-          status: Map.get(response, :status)
-        )
-
-        {:ok, response}
-
-      {:error, reason} ->
-        Logger.error("HTTP request failed",
-          url: url,
-          service: service,
-          operation: operation,
-          error: reason
-        )
-
-        {:error, reason}
-    end
+    Http.request_with_telemetry(url, service, opts)
   end
 
   @doc """
   Parse JSON response with error handling.
-
-  Provides consistent JSON parsing across all HTTP clients.
+  Delegates to Core.Http for consistency.
   """
   @spec parse_json_response(map()) :: {:ok, term()} | {:error, term()}
-  def parse_json_response(%{status: status, body: body}) do
-    case map_status_code(status) do
-      :ok -> parse_json(body)
-      error -> error
-    end
+  def parse_json_response(response) do
+    Http.parse_json_response(response)
   end
 
   @doc """
   Retry an operation with specific service configuration.
+  Delegates to Core.Http for consistency.
   """
   @spec retry_operation((-> term()), atom(), keyword()) :: {:ok, term()} | {:error, term()}
   def retry_operation(fun, service, opts \\ []) do
-    retry_opts = retry_options(service, Keyword.get(opts, :retry_options, []))
-    operation_name = Keyword.get(opts, :operation_name, "#{service} request")
-
-    Retry.retry_http_operation(fun, Keyword.put(retry_opts, :operation_name, operation_name))
+    Http.retry_operation(fun, service, opts)
   end
 
   @doc """
   Validate response format and structure.
-
-  Provides consistent validation across different API responses.
+  Delegates to Core.Http for consistency.
   """
   @spec validate_response_structure(term(), list()) :: {:ok, term()} | {:error, term()}
-  def validate_response_structure(data, required_fields) when is_map(data) do
-    missing_fields =
-      required_fields
-      |> Enum.reject(&Map.has_key?(data, &1))
-
-    case missing_fields do
-      [] ->
-        {:ok, data}
-
-      missing ->
-        {:error,
-         Error.validation_error(:missing_fields, "Missing required fields", %{missing: missing})}
-    end
-  end
-
-  def validate_response_structure(data, _required_fields) when is_list(data) do
-    {:ok, data}
-  end
-
-  def validate_response_structure(data, _required_fields) do
-    {:error,
-     Error.validation_error(:invalid_format, "Invalid response format", %{type: typeof(data)})}
+  def validate_response_structure(data, required_fields) do
+    Http.validate_response_structure(data, required_fields)
   end
 
   # ============================================================================
-  # Status Code and Error Handling (from Base module)
+  # Ingest-specific parameter handling
   # ============================================================================
 
-  @type status_code :: integer()
-  @type response_body :: map() | list() | binary()
-  @type parsed_response :: {:ok, term()} | {:error, term()}
-
-  # Success range
-  @success_range 200..299
-
-  # Common HTTP status codes
-  @not_found 404
-  @rate_limited 429
-  @client_error_range 400..499
-  @server_error_range 500..599
-
-  # Maps HTTP status codes to standardized error responses
-  @spec map_status_code(status_code()) :: :ok | {:error, term()}
-  defp map_status_code(status) when status in @success_range, do: :ok
-  defp map_status_code(@not_found), do: {:error, :not_found}
-  defp map_status_code(@rate_limited), do: {:error, :rate_limited}
-
-  defp map_status_code(status) when status in @server_error_range,
-    do: {:error, {:server_error, status}}
-
-  defp map_status_code(status) when status in @client_error_range,
-    do: {:error, {:client_error, status}}
-
-  defp map_status_code(status), do: {:error, {:http_error, status}}
-
-  # Determines if an HTTP error is retryable
-  @spec retriable_error?(term()) :: boolean()
-  def retriable_error?({:error, :rate_limited}), do: true
-  def retriable_error?({:error, {:server_error, _}}), do: true
-  def retriable_error?({:error, {:client_error, _}}), do: false
-  def retriable_error?({:error, :not_found}), do: false
-  def retriable_error?(_), do: false
-
-  # Configures retry options for a service
-  @spec retry_options(atom(), keyword()) :: keyword()
-  defp retry_options(service, opts) do
-    base_options = [
-      max_retries: @max_retries,
-      base_delay: @base_delay,
-      max_delay: @max_delay,
-      retry?: &retriable_error?/1
-    ]
-
-    # Use default retry counts for services
-    service_options =
-      case service do
-        :esi -> [max_retries: 3]
-        :zkb -> [max_retries: 5]
-        _ -> []
-      end
-
-    base_options
-    |> Keyword.merge(service_options)
-    |> Keyword.merge(opts)
+  @impl WandererKills.Ingest.Http.ClientBehaviour
+  def build_zkb_params(opts) do
+    Param.process_params(opts ++ [no_items: true],
+      key_transform: :snake_to_camel,
+      validator: &zkb_param_validator/2
+    )
   end
 
-  # Standard JSON parsing with error handling
-  @spec parse_json(response_body()) :: {:ok, term()} | {:error, term()}
-  defp parse_json(body) when is_map(body) or is_list(body), do: {:ok, body}
-
-  defp parse_json(body) when is_binary(body) do
-    case Jason.decode(body) do
-      {:ok, parsed} ->
-        {:ok, parsed}
-
-      {:error, reason} ->
-        {:error, Error.parsing_error(:invalid_json, "Invalid JSON response", %{reason: reason})}
-    end
+  @impl WandererKills.Ingest.Http.ClientBehaviour
+  def build_esi_params(opts) do
+    Param.process_params(opts, key_transform: :identity)
   end
 
-  defp parse_json(_),
-    do:
-      {:error,
-       Error.parsing_error(:invalid_response_type, "Response body must be string, map, or list")}
-
-  # ============================================================================
-  # Private Helper Functions
-  # ============================================================================
-
-  defp typeof(data) when is_map(data), do: :map
-  defp typeof(data) when is_list(data), do: :list
-  defp typeof(data) when is_binary(data), do: :string
-  defp typeof(data) when is_integer(data), do: :integer
-  defp typeof(data) when is_float(data), do: :float
-  defp typeof(data) when is_boolean(data), do: :boolean
-  defp typeof(data) when is_atom(data), do: :atom
-  defp typeof(_), do: :unknown
+  # ZKB-specific parameter validation
+  defp zkb_param_validator(:page, page) when is_integer(page) and page > 0, do: true
+  defp zkb_param_validator(:limit, limit) when is_integer(limit) and limit > 0 and limit <= 200, do: true
+  defp zkb_param_validator(:start_time, start_time) when is_binary(start_time), do: true
+  defp zkb_param_validator(:end_time, end_time) when is_binary(end_time), do: true
+  defp zkb_param_validator(:past_seconds, seconds) when is_integer(seconds) and seconds > 0, do: true
+  defp zkb_param_validator(:no_items, no_items) when is_boolean(no_items), do: true
+  defp zkb_param_validator(_, _), do: false
 end

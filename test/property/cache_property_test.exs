@@ -1,7 +1,6 @@
 defmodule WandererKills.Core.CachePropertyTest do
-  use ExUnit.Case
+  use WandererKills.UnifiedTestCase, async: true
   use ExUnitProperties
-  use WandererKills.TestCase
 
   @moduletag :property
   @moduletag area: :cache

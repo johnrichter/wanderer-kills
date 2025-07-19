@@ -88,7 +88,7 @@ defmodule WandererKillsWeb.KillmailChannel do
 
   alias WandererKills.Core.Observability.WebSocketStats
   alias WandererKills.Core.Support.Error
-  alias WandererKills.Core.Support.PubSubTopics
+  alias WandererKills.Core.Support.Utils
   alias WandererKills.Core.Support.SupervisedTask
   # alias WandererKills.Ingest.HistoricalFetcher - not needed for WebSocket subscriptions
   alias WandererKills.Subs.Preloader
@@ -591,7 +591,7 @@ defmodule WandererKillsWeb.KillmailChannel do
         if length(valid_characters) > 0 do
           Phoenix.PubSub.subscribe(
             WandererKills.PubSub,
-            PubSubTopics.all_systems_topic()
+            Utils.all_systems_topic()
           )
         end
       end
@@ -754,12 +754,12 @@ defmodule WandererKillsWeb.KillmailChannel do
     Enum.each(systems, fn system_id ->
       Phoenix.PubSub.subscribe(
         WandererKills.PubSub,
-        PubSubTopics.system_topic(system_id)
+        Utils.system_topic(system_id)
       )
 
       Phoenix.PubSub.subscribe(
         WandererKills.PubSub,
-        PubSubTopics.system_detailed_topic(system_id)
+        Utils.system_detailed_topic(system_id)
       )
     end)
   end
@@ -768,12 +768,12 @@ defmodule WandererKillsWeb.KillmailChannel do
     Enum.each(systems, fn system_id ->
       Phoenix.PubSub.unsubscribe(
         WandererKills.PubSub,
-        PubSubTopics.system_topic(system_id)
+        Utils.system_topic(system_id)
       )
 
       Phoenix.PubSub.unsubscribe(
         WandererKills.PubSub,
-        PubSubTopics.system_detailed_topic(system_id)
+        Utils.system_detailed_topic(system_id)
       )
     end)
   end
@@ -997,7 +997,7 @@ defmodule WandererKillsWeb.KillmailChannel do
           MapSet.size(current_characters) > 0 ->
         Phoenix.PubSub.unsubscribe(
           WandererKills.PubSub,
-          PubSubTopics.all_systems_topic()
+          Utils.all_systems_topic()
         )
 
         Logger.debug(
@@ -1010,7 +1010,7 @@ defmodule WandererKillsWeb.KillmailChannel do
       MapSet.size(new_systems) == 0 and MapSet.size(current_characters) == 0 ->
         Phoenix.PubSub.unsubscribe(
           WandererKills.PubSub,
-          PubSubTopics.all_systems_topic()
+          Utils.all_systems_topic()
         )
 
         Logger.debug(
@@ -1029,7 +1029,7 @@ defmodule WandererKillsWeb.KillmailChannel do
          MapSet.size(all_characters) > 0 do
       Phoenix.PubSub.subscribe(
         WandererKills.PubSub,
-        PubSubTopics.all_systems_topic()
+        Utils.all_systems_topic()
       )
     end
   end

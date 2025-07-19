@@ -11,7 +11,8 @@ defmodule WandererKillsWeb.KillsController do
 
   import WandererKillsWeb.Api.Validators
   require Logger
-  alias WandererKills.Core.Client
+  alias WandererKills.Ingest.Killmails.ZkbClient
+  alias WandererKills.Core.Storage.KillmailStore
   alias WandererKills.Core.Support.Error
 
   operation(:list,
@@ -63,9 +64,18 @@ defmodule WandererKillsWeb.KillsController do
         limit: limit
       )
 
-      case Client.fetch_system_killmails(system_id, since_hours, limit) do
+      # Convert parameters to ZkbClient format
+      opts = [past_seconds: since_hours * 3600]
+      
+      case ZkbClient.fetch_system_killmails(system_id, opts) do
         {:ok, killmails} ->
-          response = build_cached_response(killmails, false)
+          # Apply limit and time filtering
+          filtered_killmails = 
+            killmails
+            |> filter_killmails_by_time(since_hours)
+            |> Enum.take(limit)
+          
+          response = build_cached_response(filtered_killmails, false)
           render_success(conn, response)
 
         {:error, reason} ->
@@ -101,7 +111,15 @@ defmodule WandererKillsWeb.KillsController do
         limit: limit
       )
 
-      {:ok, systems_killmails} = Client.fetch_systems_killmails(system_ids, since_hours, limit)
+      # Fetch killmails for all systems
+      tasks = Enum.map(system_ids, fn system_id ->
+        Task.async(fn -> fetch_system_killmails_task(system_id, since_hours, limit) end)
+      end)
+      
+      systems_killmails = 
+        tasks
+        |> Enum.map(&Task.await(&1, 30_000))
+        |> Enum.into(%{})
 
       response = %{
         systems_kills: systems_killmails,
@@ -129,7 +147,7 @@ defmodule WandererKillsWeb.KillsController do
       {:ok, system_id} ->
         Logger.debug("Fetching cached kills", system_id: system_id)
 
-        killmails = Client.fetch_cached_killmails(system_id)
+        killmails = KillmailStore.get_system_killmails(system_id) || []
         response = build_cached_response(killmails, true)
         render_success(conn, response)
 
@@ -149,12 +167,12 @@ defmodule WandererKillsWeb.KillsController do
       {:ok, killmail_id} ->
         Logger.debug("Fetching specific killmail", killmail_id: killmail_id)
 
-        case Client.get_killmail(killmail_id) do
-          nil ->
-            render_error(conn, 404, "Killmail not found", "NOT_FOUND")
-
-          killmail ->
+        case KillmailStore.get(killmail_id) do
+          {:ok, killmail} ->
             render_success(conn, killmail)
+
+          {:error, _} ->
+            render_error(conn, 404, "Killmail not found", "NOT_FOUND")
         end
 
       {:error, %Error{}} ->
@@ -173,7 +191,7 @@ defmodule WandererKillsWeb.KillsController do
       {:ok, system_id} ->
         Logger.debug("Fetching system kill count", system_id: system_id)
 
-        count = Client.get_system_killmail_count(system_id)
+        {:ok, count} = KillmailStore.get_system_killmail_count(system_id)
 
         response = %{
           system_id: system_id,
@@ -197,6 +215,42 @@ defmodule WandererKillsWeb.KillsController do
   end
 
   # Private helper functions
+
+  defp filter_killmails_by_time(killmails, since_hours) do
+    cutoff_time = DateTime.utc_now() |> DateTime.add(-since_hours * 3600, :second)
+    
+    Enum.filter(killmails, fn killmail ->
+      killmail
+      |> get_killmail_time()
+      |> should_include_killmail?(cutoff_time)
+    end)
+  end
+
+  defp get_killmail_time(killmail) do
+    get_in(killmail, ["kill_time"]) || get_in(killmail, ["killmail_time"])
+  end
+
+  defp should_include_killmail?(nil, _cutoff_time), do: true
+  defp should_include_killmail?(time_str, cutoff_time) do
+    case DateTime.from_iso8601(time_str) do
+      {:ok, kill_time, _} -> DateTime.compare(kill_time, cutoff_time) != :lt
+      _ -> true
+    end
+  end
+
+  defp fetch_system_killmails_task(system_id, since_hours, limit) do
+    opts = [past_seconds: since_hours * 3600]
+    case ZkbClient.fetch_system_killmails(system_id, opts) do
+      {:ok, killmails} ->
+        filtered = 
+          killmails
+          |> filter_killmails_by_time(since_hours)
+          |> Enum.take(limit)
+        {system_id, filtered}
+      {:error, _} ->
+        {system_id, []}
+    end
+  end
 
   @spec build_cached_response(list(), boolean(), term()) :: map()
   defp build_cached_response(killmails, cached, error \\ nil) do
