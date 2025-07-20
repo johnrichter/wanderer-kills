@@ -1272,7 +1272,7 @@ defmodule WandererKills.Core.Observability.Metrics do
   defp safe_metric_atom(string) when is_binary(string) do
     unless valid_metric_name?(string) do
       Logger.warning("Invalid metric name attempted", metric: string)
-      return(:invalid_metric)
+      :invalid_metric
     end
 
     case :ets.lookup(@table_name, {:metric_atom, string}) do
