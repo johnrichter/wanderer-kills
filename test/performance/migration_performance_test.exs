@@ -17,16 +17,9 @@ defmodule MigrationPerformanceTest do
   @lookup_iterations 1000
 
   setup do
-    # Start both indexes if not already started
-    case CharacterIndex.start_link([]) do
-      {:ok, _pid} -> :ok
-      {:error, {:already_started, _pid}} -> :ok
-    end
-
-    case SystemIndex.start_link([]) do
-      {:ok, _pid} -> :ok
-      {:error, {:already_started, _pid}} -> :ok
-    end
+    # Initialize both indexes if not already initialized
+    CharacterIndex.init()
+    SystemIndex.init()
 
     # Clear any existing data
     CharacterIndex.clear()
@@ -74,7 +67,7 @@ defmodule MigrationPerformanceTest do
         :timer.tc(fn ->
           for _i <- 1..@lookup_iterations do
             test_entity = Enum.random(@test_character_ids)
-            CharacterIndex.find_subscriptions_for_entity(test_entity)
+            CharacterIndex.find_subscriptions_for_character(test_entity)
           end
         end)
 
@@ -100,7 +93,7 @@ defmodule MigrationPerformanceTest do
       {time, _result} =
         :timer.tc(fn ->
           for _i <- 1..batch_iterations do
-            CharacterIndex.find_subscriptions_for_entities(@test_character_ids)
+            CharacterIndex.find_subscriptions_for_characters(@test_character_ids)
           end
         end)
 
@@ -167,7 +160,7 @@ defmodule MigrationPerformanceTest do
         :timer.tc(fn ->
           for _i <- 1..@lookup_iterations do
             test_entity = Enum.random(@test_system_ids)
-            SystemIndex.find_subscriptions_for_entity(test_entity)
+            SystemIndex.find_subscriptions_for_system(test_entity)
           end
         end)
 

@@ -63,7 +63,9 @@ defmodule WandererKills.UnifiedTestCase do
           :conn ->
             quote do
               @endpoint WandererKillsWeb.Endpoint
-              use Phoenix.ConnTest, async: unquote(async)
+              use ExUnit.Case, async: unquote(async)
+              import Plug.Conn
+              import Phoenix.ConnTest
               import WandererKills.UnifiedTestCase
             end
 

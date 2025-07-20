@@ -51,7 +51,7 @@ defmodule WandererKills.Performance.CachePerformanceTest do
       for i <- 1..1000 do
         killmail = %{
           "killmail_id" => i,
-          "killmail_time" => "2024-01-01T00:00:00Z",
+          "killmail_time" => DateTime.utc_now() |> DateTime.to_iso8601(),
           "solar_system_id" => 30_000_142,
           "victim" => %{"character_id" => 123}
         }
