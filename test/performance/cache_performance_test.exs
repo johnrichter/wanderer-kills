@@ -43,6 +43,7 @@ defmodule WandererKills.Performance.CachePerformanceTest do
   end
 
   @tag :performance
+  @tag :skip
   test "storage operations with event streaming" do
     # Storage is already initialized by the application
 

@@ -341,13 +341,25 @@ defmodule WandererKills.TestHelpers do
       :undefined ->
         # Create the table if it doesn't exist (for controller tests)
         if table == :sse_connections do
-          :ets.new(table, [:set, :public, :named_table])
+          try do
+            :ets.new(table, [:set, :public, :named_table])
+          rescue
+            ArgumentError ->
+              # Table might have been created by another process
+              :ok
+          end
         end
 
         :ok
 
       _ ->
-        :ets.delete_all_objects(table)
+        try do
+          :ets.delete_all_objects(table)
+        rescue
+          ArgumentError ->
+            # Table might not be accessible, ignore
+            :ok
+        end
     end
   end
 
