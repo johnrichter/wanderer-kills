@@ -1,6 +1,9 @@
 defmodule WandererKillsWeb.SubscriptionControllerTest do
   use WandererKills.UnifiedTestCase, async: false, type: :conn
 
+  import Plug.Conn
+  import Phoenix.ConnTest
+
   alias WandererKills.Subs.SubscriptionManager
   alias WandererKills.Subs.Subscriptions.{CharacterIndex, SystemIndex}
 

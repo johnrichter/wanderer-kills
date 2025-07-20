@@ -1,6 +1,9 @@
 defmodule WandererKillsWeb.KillStreamControllerTest do
   use WandererKills.UnifiedTestCase, async: false, type: :conn
 
+  import Plug.Conn
+  import Phoenix.ConnTest
+
   describe "GET /api/v1/kills/stream" do
     # Note: We cannot easily test successful SSE streaming in unit tests
     # because SsePhoenixPubsub.stream hijacks the connection and never returns.

@@ -385,8 +385,23 @@ defmodule WandererKills.Core.Cache do
   @doc """
   Mark system as fetched (legacy compatibility).
   """
-  def mark_system_fetched(system_id, timestamp) do
+  def mark_system_fetched(system_id, timestamp \\ :os.system_time(:millisecond)) do
     put(:systems, "fetched:#{system_id}", timestamp)
+  end
+
+  @doc """
+  Check if system was fetched recently.
+  """
+  def system_fetched_recently?(system_id, threshold_minutes \\ 5) do
+    case get(:systems, "fetched:#{system_id}") do
+      {:ok, timestamp} when is_integer(timestamp) ->
+        threshold_ms = threshold_minutes * 60 * 1000
+        current_time = :os.system_time(:millisecond)
+        current_time - timestamp < threshold_ms
+
+      _ ->
+        false
+    end
   end
 
   @doc """

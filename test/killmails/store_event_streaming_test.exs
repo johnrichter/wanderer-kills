@@ -36,6 +36,8 @@ defmodule WandererKills.Ingest.Killmails.StoreEventStreamingTest do
 
   # Test setup is handled by UnifiedTestCase
 
+  setup :ensure_event_streaming_tables
+
   defp ensure_event_streaming_tables(_context) do
     # Ensure event streaming is enabled before table initialization
     Application.put_env(:wanderer_kills, :storage, enable_event_streaming: true)

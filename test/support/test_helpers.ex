@@ -132,7 +132,11 @@ defmodule WandererKills.TestHelpers do
   """
   def setup_mocks do
     # HTTP client mocks - simple default implementations
-    Mox.stub(WandererKills.Ingest.Http.Client.Mock, :get, fn _url, _opts ->
+    Mox.stub(WandererKills.Ingest.Http.Client.Mock, :get, fn _url, _headers, _opts ->
+      {:ok, %{"data" => "mock_response"}}
+    end)
+
+    Mox.stub(WandererKills.Ingest.Http.Client.Mock, :get_with_rate_limit, fn _url, _opts ->
       {:ok, %{"data" => "mock_response"}}
     end)
 
@@ -202,6 +206,20 @@ defmodule WandererKills.TestHelpers do
   """
   def create_test_killmails(count) do
     Enum.map(1..count, fn _ -> create_test_killmail() end)
+  end
+
+  @doc """
+  Generates test data of specified type.
+  """
+  def generate_test_data(:killmail, killmail_id) do
+    TestFactory.build_killmail(killmail_id)
+  end
+
+  def generate_test_data(:system_killmail, system_id) do
+    [
+      TestFactory.build_killmail(random_killmail_id(), %{solar_system_id: system_id}),
+      TestFactory.build_killmail(random_killmail_id(), %{solar_system_id: system_id})
+    ]
   end
 
   # ============================================================================
