@@ -4,9 +4,7 @@ defmodule WandererKills.CacheTest do
   alias WandererKills.Core.Cache
   alias WandererKills.TestHelpers
 
-  cache_test_tags()
-
-  setup :with_clean_environment
+  # Test setup is handled by UnifiedTestCase
 
   describe "killmail operations" do
     test "can store and retrieve a killmail" do

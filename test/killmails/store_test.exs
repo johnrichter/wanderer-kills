@@ -24,7 +24,7 @@ defmodule WandererKills.Ingest.Killmails.StoreTest do
     "zkb" => %{"totalValue" => 2000}
   }
 
-  setup [:with_clean_environment, :with_kill_store]
+  # Test setup is handled by UnifiedTestCase
 
   describe "killmail operations" do
     test "can store and retrieve a killmail" do

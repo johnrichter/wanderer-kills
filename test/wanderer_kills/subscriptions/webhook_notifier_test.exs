@@ -1,5 +1,6 @@
 defmodule WandererKills.Subs.Subscriptions.WebhookNotifierTest do
   use WandererKills.TestCase, async: false
+  import Mox
 
   alias WandererKills.Core.Support.Error
   alias WandererKills.Subs.Subscriptions.WebhookNotifier

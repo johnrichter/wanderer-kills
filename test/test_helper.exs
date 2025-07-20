@@ -65,7 +65,7 @@ defmodule WandererKills.TestSetup do
     Process.put(:test_unique_id, unique_id)
 
     # Clear any existing processes and caches
-    if Code.ensure_compiled?(WandererKills.TestHelpers) do
+    if Code.ensure_compiled(WandererKills.TestHelpers) == {:module, WandererKills.TestHelpers} do
       WandererKills.TestHelpers.clear_all_caches()
     end
 
@@ -89,12 +89,13 @@ defmodule WandererKills.TestSetup do
     Process.put(:test_unique_id, unique_id)
 
     # Clear caches on setup
-    if Code.ensure_compiled?(WandererKills.TestHelpers) do
+    if Code.ensure_compiled(WandererKills.TestHelpers) == {:module, WandererKills.TestHelpers} do
       WandererKills.TestHelpers.clear_all_caches()
     end
 
     # Setup mocks if not disabled
-    if !context[:no_mocks] && Code.ensure_compiled?(WandererKills.TestHelpers) do
+    if !context[:no_mocks] &&
+         Code.ensure_compiled(WandererKills.TestHelpers) == {:module, WandererKills.TestHelpers} do
       WandererKills.TestHelpers.setup_mocks()
     end
 
@@ -139,12 +140,12 @@ defmodule WandererKills.TestSetup do
     Process.put(:test_unique_id, unique_id)
 
     # Full cleanup and setup
-    if Code.ensure_compiled?(WandererKills.TestHelpers) do
+    if Code.ensure_compiled(WandererKills.TestHelpers) == {:module, WandererKills.TestHelpers} do
       WandererKills.TestHelpers.clear_all_caches()
     end
 
     # Always set up mocks for integration tests
-    if Code.ensure_compiled?(WandererKills.TestHelpers) do
+    if Code.ensure_compiled(WandererKills.TestHelpers) == {:module, WandererKills.TestHelpers} do
       WandererKills.TestHelpers.setup_mocks()
     end
 
@@ -161,7 +162,7 @@ defmodule WandererKills.TestSetup do
     # Provide common integration test context
     base_context = %{test_id: unique_id}
 
-    if Code.ensure_compiled?(WandererKills.TestFactory) do
+    if Code.ensure_compiled(WandererKills.TestFactory) == {:module, WandererKills.TestFactory} do
       Map.merge(base_context, %{
         killmail_data:
           WandererKills.TestFactory.build_killmail(WandererKills.TestFactory.random_killmail_id()),

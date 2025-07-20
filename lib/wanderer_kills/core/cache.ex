@@ -241,24 +241,24 @@ defmodule WandererKills.Core.Cache do
   def clear_namespace(namespace) when is_atom(namespace) do
     # Get all keys for the namespace and delete them
     case cache_adapter() do
-      Cachex ->
-        # Use Cachex.stream for production
+      WandererKills.Core.Cache.ETSAdapter ->
+        # For ETSAdapter, use keys method
+        {:ok, keys} = cache_adapter().keys(@cache_name)
+
+        keys
+        |> Enum.filter(fn key -> String.starts_with?(key, "#{namespace}:") end)
+        |> Enum.each(fn key -> cache_adapter().del(@cache_name, key) end)
+
+        :ok
+
+      _ ->
+        # Use Cachex.stream for Cachex adapter
         stream = Cachex.stream(@cache_name, [])
 
         stream
         |> Stream.filter(fn {key, _} -> String.starts_with?(key, "#{namespace}:") end)
         |> Stream.each(fn {key, _} -> Cachex.del(@cache_name, key) end)
         |> Stream.run()
-
-        :ok
-
-      _ ->
-        # For ETSAdapter or other adapters, use keys method
-        {:ok, keys} = cache_adapter().keys(@cache_name)
-
-        keys
-        |> Enum.filter(fn key -> String.starts_with?(key, "#{namespace}:") end)
-        |> Enum.each(fn key -> cache_adapter().del(@cache_name, key) end)
 
         :ok
     end
@@ -320,19 +320,8 @@ defmodule WandererKills.Core.Cache do
   def namespace_stats(namespace) when is_atom(namespace) do
     {count, total_size} =
       case cache_adapter() do
-        Cachex ->
-          # Use Cachex.stream for production
-          stream = Cachex.stream(@cache_name, [])
-
-          stream
-          |> Stream.filter(fn {key, _} -> String.starts_with?(key, "#{namespace}:") end)
-          |> Enum.reduce({0, 0}, fn {_key, value}, {count, size} ->
-            value_size = :erlang.external_size(value)
-            {count + 1, size + value_size}
-          end)
-
-        _ ->
-          # For ETSAdapter or other adapters, use keys method
+        WandererKills.Core.Cache.ETSAdapter ->
+          # For ETSAdapter, use keys method
           {:ok, keys} = cache_adapter().keys(@cache_name)
 
           keys
@@ -346,6 +335,17 @@ defmodule WandererKills.Core.Cache do
               _ ->
                 {count, size}
             end
+          end)
+
+        _ ->
+          # Use Cachex.stream for Cachex adapter
+          stream = Cachex.stream(@cache_name, [])
+
+          stream
+          |> Stream.filter(fn {key, _} -> String.starts_with?(key, "#{namespace}:") end)
+          |> Enum.reduce({0, 0}, fn {_key, value}, {count, size} ->
+            value_size = :erlang.external_size(value)
+            {count + 1, size + value_size}
           end)
       end
 

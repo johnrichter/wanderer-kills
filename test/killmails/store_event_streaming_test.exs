@@ -34,7 +34,7 @@ defmodule WandererKills.Ingest.Killmails.StoreEventStreamingTest do
     "zkb" => %{"totalValue" => 3000}
   }
 
-  setup [:with_clean_environment, :ensure_event_streaming_tables, :with_kill_store]
+  # Test setup is handled by UnifiedTestCase
 
   defp ensure_event_streaming_tables(_context) do
     # Ensure event streaming is enabled before table initialization
