@@ -186,7 +186,7 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
       {:client_offsets, :ets.info(:client_offsets, :memory) || 0}
     ]
 
-    total_ets_memory = Enum.reduce(tables, 0, fn {_name, memory}, acc -> acc + memory end)
+    total_ets_memory = Enum.reduce(tables, 0, fn {_name, memory}, acc -> acc + (memory || 0) end)
 
     # Get entry counts
     killmail_count = :ets.info(:killmails, :size) || 0

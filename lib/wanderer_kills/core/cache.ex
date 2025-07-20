@@ -138,12 +138,9 @@ defmodule WandererKills.Core.Cache do
   @doc """
   Convenience function for storing ESI character data.
   """
-  @spec put_character(integer(), map()) :: :ok | error()
+  @spec put_character(integer(), map()) :: {:ok, boolean()} | error()
   def put_character(character_id, character_data) when is_integer(character_id) do
-    case put(:esi_data, "character:#{character_id}", character_data) do
-      {:ok, _} -> :ok
-      error -> error
-    end
+    put(:esi_data, "character:#{character_id}", character_data)
   end
 
   @doc """
@@ -220,6 +217,35 @@ defmodule WandererKills.Core.Cache do
 
   @doc """
   Get or set a value with a function.
+
+  This function first attempts to retrieve a value from the cache. If the value
+  is found, it is returned. If not found, the provided callback function is
+  executed to generate the value, which is then stored in the cache and returned.
+
+  ## Callback Return Values
+
+  The callback function can return values in the following formats:
+
+  - `{:ok, value}` - Success tuple format. The value will be cached and returned.
+  - `{:error, reason}` - Error tuple format. The error is propagated without caching.
+  - `value` - Raw value format. The value will be cached and wrapped in `{:ok, value}`.
+
+  ## Examples
+
+      # Callback returning {:ok, value}
+      get_or_set(:my_namespace, "key", fn ->
+        {:ok, expensive_computation()}
+      end)
+      
+      # Callback returning raw value
+      get_or_set(:my_namespace, "key", fn ->
+        "simple_value"
+      end)
+      
+      # Callback returning error
+      get_or_set(:my_namespace, "key", fn ->
+        {:error, :computation_failed}
+      end)
   """
   @spec get_or_set(namespace(), id(), (-> {:ok, value()} | {:error, any()})) ::
           {:ok, value()} | {:error, any()}
@@ -409,11 +435,15 @@ defmodule WandererKills.Core.Cache do
 
   defp calculate_cachex_namespace_stats(stream, namespace) do
     stream
-    |> Stream.filter(fn {key, _} -> String.starts_with?(key, "#{namespace}:") end)
+    |> filter_namespace_keys(namespace)
     |> Enum.reduce({0, 0}, fn {_key, value}, {count, size} ->
       value_size = :erlang.external_size(value)
       {count + 1, size + value_size}
     end)
+  end
+
+  defp filter_namespace_keys(stream, namespace) do
+    Stream.filter(stream, fn {key, _} -> String.starts_with?(key, "#{namespace}:") end)
   end
 
   @doc """

@@ -49,14 +49,6 @@ defmodule WandererKills.Core.Observability.Monitoring do
 
   @health_check_interval :timer.minutes(5)
   @summary_interval :timer.minutes(5)
-  # @report_interval_ms 5 * 60 * 1_000  # Unused module attribute
-
-  # @default_api_metrics %{  # Unused module attribute
-  #   requests_per_minute: 0,
-  #   total_requests: 0,
-  #   error_count: 0,
-  #   avg_duration_ms: 0
-  # }
 
   @typedoc "Internal server state"
   @type state :: %{
@@ -466,7 +458,17 @@ defmodule WandererKills.Core.Observability.Monitoring do
   @spec get_cache_stats_internal(atom()) :: map()
   defp get_cache_stats_internal(_cache_name) do
     # Use unified cache API which already includes size in stats
-    Cache.stats()
+    try do
+      Cache.stats()
+    rescue
+      error ->
+        Logger.warning("Failed to get cache stats", error: inspect(error))
+        %{}
+    catch
+      :error, reason ->
+        Logger.warning("Cache stats error", reason: inspect(reason))
+        %{}
+    end
   end
 
   # Helper functions removed - now part of Health module

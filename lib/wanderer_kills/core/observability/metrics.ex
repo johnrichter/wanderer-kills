@@ -71,6 +71,23 @@ defmodule WandererKills.Core.Observability.Metrics do
   # API services we track
   @services [:zkillboard, :esi]
 
+  # Allowed metric patterns to prevent atom table exhaustion
+  @metric_patterns [
+    # HTTP metrics
+    ~r/^http_(zkillboard|esi)_requests$/,
+    ~r/^http_(zkillboard|esi)_(get|post|put|delete)$/,
+    ~r/^http_(zkillboard|esi)_status_[1-5]xx$/,
+    ~r/^http_(zkillboard|esi)_duration_ms$/,
+    # Cache metrics
+    ~r/^cache\.[a-zA-Z_]+\.(hit|miss|put|eviction|expired|total)$/,
+    # Killmail metrics
+    ~r/^killmail\.(stored|skipped|failed|enriched|validated)$/,
+    # System metrics
+    ~r/^system\.[a-zA-Z_]+$/,
+    # Rate metrics
+    ~r/^[a-zA-Z_]+_per_second$/
+  ]
+
   # ============================================================================
   # Client API
   # ============================================================================
@@ -1224,16 +1241,29 @@ defmodule WandererKills.Core.Observability.Metrics do
     state
   end
 
-  # Safe metric atom creation - tries to use existing atom first
+  # Safe metric atom creation with pattern validation to prevent atom table exhaustion
   defp safe_metric_atom(string) when is_binary(string) do
-    try do
-      String.to_existing_atom(string)
-    rescue
-      ArgumentError ->
-        # Create the atom only if it doesn't exist
-        # credo:disable-for-next-line Credo.Check.Warning.UnsafeToAtom
-        String.to_atom(string)
+    if valid_metric_name?(string) do
+      try do
+        String.to_existing_atom(string)
+      rescue
+        ArgumentError ->
+          # Only create the atom if it matches our allowed patterns
+          # credo:disable-for-next-line Credo.Check.Warning.UnsafeToAtom
+          String.to_atom(string)
+      end
+    else
+      Logger.warning("Invalid metric name attempted", metric: string)
+      # Return a safe fallback atom
+      :invalid_metric
     end
+  end
+
+  # Check if a metric name matches any of our allowed patterns
+  defp valid_metric_name?(string) do
+    Enum.any?(@metric_patterns, fn pattern ->
+      Regex.match?(pattern, string)
+    end)
   end
 
   @impl true

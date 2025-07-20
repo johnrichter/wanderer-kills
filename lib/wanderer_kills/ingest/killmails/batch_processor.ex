@@ -73,10 +73,9 @@ defmodule WandererKills.Ingest.Killmails.BatchProcessor do
           not MapSet.disjoint?(killmail_characters, character_set)
         end)
 
-      if matching_killmails == [] do
-        acc
-      else
-        Map.put(acc, subscription_id, matching_killmails)
+      case matching_killmails do
+        [] -> acc
+        killmails -> Map.put(acc, subscription_id, killmails)
       end
     end)
   end
@@ -108,10 +107,9 @@ defmodule WandererKills.Ingest.Killmails.BatchProcessor do
           killmail.system_id in system_ids
         end)
 
-      if matching_killmails == [] do
-        acc
-      else
-        Map.put(acc, subscription_id, matching_killmails)
+      case matching_killmails do
+        [] -> acc
+        killmails -> Map.put(acc, subscription_id, killmails)
       end
     end)
   end

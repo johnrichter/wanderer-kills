@@ -25,7 +25,7 @@ defmodule WandererKills.Integration.CacheMigrationTest do
       assert {:error, _} = Cache.get_character(character_id)
 
       # Put data and verify it can be retrieved
-      assert :ok = Cache.put_character(character_id, character_data)
+      assert {:ok, _} = Cache.put_character(character_id, character_data)
       assert {:ok, ^character_data} = Cache.get_character(character_id)
 
       # Verify cache exists
