@@ -326,7 +326,7 @@ defmodule WandererKills.Core.Observability.Telemetry do
     :telemetry.attach_many(
       "wanderer-kills-batch-telemetry",
       @batch_events,
-      &handle_batch_event/4,
+      &__MODULE__.handle_batch_event/4,
       nil
     )
   end
@@ -486,7 +486,7 @@ defmodule WandererKills.Core.Observability.Telemetry do
   # ============================================================================
 
   defp attach_default_handlers do
-    # Attach metrics collection handlers
+    # Attach metrics collection handlers - using correct arity
     attach_many(
       "wanderer-kills-metrics",
       [
@@ -500,7 +500,7 @@ defmodule WandererKills.Core.Observability.Telemetry do
         [:wanderer_kills, :websocket, :kills_sent],
         [:wanderer_kills, :sse, :event, :sent]
       ],
-      &handle_metric_event/4,
+      &__MODULE__.handle_metric_event/4,
       nil
     )
   end
@@ -518,7 +518,7 @@ defmodule WandererKills.Core.Observability.Telemetry do
       _ -> :ok
     end
 
-    # Attach handler for task events
+    # Attach handler for task events - using correct arity
     attach_many(
       handler_id,
       [
@@ -526,12 +526,12 @@ defmodule WandererKills.Core.Observability.Telemetry do
         [:wanderer_kills, :task, :stop],
         [:wanderer_kills, :task, :error]
       ],
-      &handle_task_event/4,
+      &__MODULE__.handle_task_event/4,
       nil
     )
   end
 
-  defp handle_metric_event(event, measurements, metadata, config) do
+  def handle_metric_event(event, measurements, metadata, config) do
     case event do
       [:wanderer_kills, :cache | _rest] = cache_event ->
         handle_cache_event(cache_event, measurements, metadata, config)
@@ -635,12 +635,12 @@ defmodule WandererKills.Core.Observability.Telemetry do
   end
 
   # Batch event handlers
-  defp handle_batch_event(
-         [:wanderer_kills, :batch_processor, :extract_characters],
-         measurements,
-         metadata,
-         _config
-       ) do
+  def handle_batch_event(
+        [:wanderer_kills, :batch_processor, :extract_characters],
+        measurements,
+        metadata,
+        _config
+      ) do
     duration_ms = System.convert_time_unit(measurements.duration, :native, :millisecond)
 
     chars_per_killmail =
@@ -661,12 +661,12 @@ defmodule WandererKills.Core.Observability.Telemetry do
     record_timing(:batch_extract_characters, duration_ms)
   end
 
-  defp handle_batch_event(
-         [:wanderer_kills, :batch_processor, :match_killmails],
-         measurements,
-         metadata,
-         _config
-       ) do
+  def handle_batch_event(
+        [:wanderer_kills, :batch_processor, :match_killmails],
+        measurements,
+        metadata,
+        _config
+      ) do
     duration_ms = System.convert_time_unit(measurements.duration, :native, :millisecond)
 
     match_rate =
@@ -684,12 +684,12 @@ defmodule WandererKills.Core.Observability.Telemetry do
     increment_counter(:killmails_matched, measurements.matched)
   end
 
-  defp handle_batch_event(
-         [:wanderer_kills, :batch_processor, :find_subscriptions],
-         measurements,
-         metadata,
-         _config
-       ) do
+  def handle_batch_event(
+        [:wanderer_kills, :batch_processor, :find_subscriptions],
+        measurements,
+        metadata,
+        _config
+      ) do
     duration_ms = System.convert_time_unit(measurements.duration, :native, :millisecond)
 
     Logger.debug("Batch subscription lookup completed",
@@ -702,12 +702,12 @@ defmodule WandererKills.Core.Observability.Telemetry do
     record_timing(:batch_find_subscriptions, duration_ms)
   end
 
-  defp handle_batch_event(
-         [:wanderer_kills, :batch_processor, :group_killmails],
-         measurements,
-         metadata,
-         _config
-       ) do
+  def handle_batch_event(
+        [:wanderer_kills, :batch_processor, :group_killmails],
+        measurements,
+        metadata,
+        _config
+      ) do
     duration_ms = System.convert_time_unit(measurements.duration, :native, :millisecond)
 
     Logger.info("Batch killmail grouping completed",
@@ -720,41 +720,41 @@ defmodule WandererKills.Core.Observability.Telemetry do
     record_timing(:batch_group_killmails, duration_ms)
   end
 
-  defp handle_batch_event(
-         [:wanderer_kills, :character_cache, :hit],
-         measurements,
-         _metadata,
-         _config
-       ) do
+  def handle_batch_event(
+        [:wanderer_kills, :character_cache, :hit],
+        measurements,
+        _metadata,
+        _config
+      ) do
     increment_counter(:character_cache_hits, measurements.count || 1)
   end
 
-  defp handle_batch_event(
-         [:wanderer_kills, :character_cache, :miss],
-         measurements,
-         _metadata,
-         _config
-       ) do
+  def handle_batch_event(
+        [:wanderer_kills, :character_cache, :miss],
+        measurements,
+        _metadata,
+        _config
+      ) do
     increment_counter(:character_cache_misses, measurements.count || 1)
   end
 
-  defp handle_batch_event(
-         [:wanderer_kills, :character_cache, :batch],
-         measurements,
-         _metadata,
-         _config
-       ) do
+  def handle_batch_event(
+        [:wanderer_kills, :character_cache, :batch],
+        measurements,
+        _metadata,
+        _config
+      ) do
     record_timing(:character_cache_batch_duration, measurements.duration)
     increment_counter(:character_cache_batch_operations)
   end
 
-  defp handle_batch_event(_event, _measurements, _metadata, _config) do
+  def handle_batch_event(_event, _measurements, _metadata, _config) do
     # Ignore other events
     :ok
   end
 
   # Task event handlers (from telemetry_metrics.ex)
-  defp handle_task_event(event, _measurements, metadata, _config) do
+  def handle_task_event(event, _measurements, metadata, _config) do
     task_name = Map.get(metadata, :task_name, "")
     task_type = determine_task_type(task_name)
 

@@ -1,15 +1,11 @@
 # Start ExUnit first
 ExUnit.start()
 
-# Ensure Mox is available before loading support modules
-Application.ensure_all_started(:mox)
-Code.ensure_loaded?(Mox) || Code.ensure_compiled(Mox)
+# Ensure Mox is available first
+{:ok, _} = Application.ensure_all_started(:mox)
 
 # Start the application which will load all other dependencies
 {:ok, _} = Application.ensure_all_started(:wanderer_kills)
-
-# The test/support directory should be in the compilation path already
-# Let Mix handle the compilation order naturally
 
 # Define mocks
 Mox.defmock(WandererKills.Ingest.Http.Client.Mock,

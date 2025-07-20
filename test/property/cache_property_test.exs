@@ -1,5 +1,5 @@
 defmodule WandererKills.Core.CachePropertyTest do
-  use WandererKills.UnifiedTestCase, async: true
+  use WandererKills.UnifiedTestCase, async: false, mocks: false
   use ExUnitProperties
 
   @moduletag :property

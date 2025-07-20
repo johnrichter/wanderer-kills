@@ -47,7 +47,28 @@ jobs:
           # Start server in background to fetch spec from API endpoint
           MIX_ENV=test mix phx.server &
           SERVER_PID=$!
-          sleep 15  # Wait for server to start
+          
+          # Wait for server to be ready with retries
+          echo "Waiting for Phoenix server to start..."
+          max_attempts=30
+          attempt=0
+          
+          while [ $attempt -lt $max_attempts ]; do
+            if curl -f -s http://localhost:4004/api/openapi > /dev/null 2>&1; then
+              echo "✓ Server is ready!"
+              break
+            fi
+            
+            attempt=$((attempt + 1))
+            echo "Attempt $attempt/$max_attempts - Server not ready yet, waiting..."
+            sleep 2
+          done
+          
+          if [ $attempt -eq $max_attempts ]; then
+            echo "❌ Server failed to start after $max_attempts attempts"
+            kill $SERVER_PID 2>/dev/null || true
+            exit 1
+          fi
           
           # Fetch the OpenAPI spec from the API endpoint
           curl -f http://localhost:4004/api/openapi > current-spec.json || (kill $SERVER_PID && exit 1)

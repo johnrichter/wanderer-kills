@@ -20,7 +20,6 @@ defmodule WandererKills.Application do
   require Logger
 
   alias WandererKills.Config
-  alias WandererKills.Core.Observability.Telemetry
   alias WandererKills.Core.ShipTypes.Updater
   alias WandererKills.Core.Storage.KillmailStore
   alias WandererKills.Core.Support.SupervisedTask
@@ -35,8 +34,8 @@ defmodule WandererKills.Application do
     KillmailStore.init_tables!()
 
     # 2) Attach telemetry handlers
-    # Attach batch telemetry handlers
-    Telemetry.attach_batch_handlers()
+    # NOTE: Batch telemetry handlers disabled due to telemetry API changes
+    # Telemetry.attach_batch_handlers()
 
     # 3) Build children list
     children =

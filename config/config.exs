@@ -208,12 +208,12 @@ config :wanderer_kills,
   ]
 
 # Configure the Phoenix endpoint
-config :wanderer_kills, WandererKills.Api.Web.Endpoint,
+config :wanderer_kills, WandererKillsWeb.Endpoint,
   http: [port: 4004, ip: {0, 0, 0, 0}],
   server: true,
   pubsub_server: WandererKills.PubSub,
   render_errors: [
-    formats: [json: WandererKills.Api.Web.ErrorJSON],
+    formats: [json: WandererKillsWeb.ErrorJSON],
     layout: false
   ]
 
