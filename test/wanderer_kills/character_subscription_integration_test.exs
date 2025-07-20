@@ -8,39 +8,29 @@ defmodule WandererKills.CharacterSubscriptionIntegrationTest do
 
   use ExUnit.Case, async: false
 
-  alias WandererKills.Core.Storage.KillmailStore
   alias WandererKills.Domain.Killmail
-  alias WandererKills.Api.Subs.SubscriptionManager
-  alias WandererKills.Api.Subs.Subscriptions.{CharacterIndex, SystemIndex}
+  alias WandererKills.Subs.SimpleSubscriptionManager, as: SubscriptionManager
+  alias WandererKills.Subs.{CharacterIndex, SystemIndex}
 
   setup do
-    # Clear any existing ETS tables
-    case :ets.info(:character_subscription_index) do
-      :undefined -> :ok
-      _ -> :ets.delete(:character_subscription_index)
-    end
-
-    case :ets.info(:system_subscription_index) do
-      :undefined -> :ok
-      _ -> :ets.delete(:system_subscription_index)
-    end
-
     # Ensure TaskSupervisor is started
     case Process.whereis(WandererKills.TaskSupervisor) do
       nil -> start_supervised!({Task.Supervisor, name: WandererKills.TaskSupervisor})
       _pid -> :ok
     end
 
-    # Start the indexes if needed
-    case Process.whereis(WandererKills.Api.Subs.Subscriptions.CharacterIndex) do
-      nil -> start_supervised!(WandererKills.Api.Subs.Subscriptions.CharacterIndex)
+    # Ensure SimpleSubscriptionManager is started
+    case Process.whereis(SubscriptionManager) do
+      nil -> start_supervised!(SubscriptionManager)
       _pid -> :ok
     end
 
-    case Process.whereis(WandererKills.Api.Subs.Subscriptions.SystemIndex) do
-      nil -> start_supervised!(WandererKills.Api.Subs.Subscriptions.SystemIndex)
-      _pid -> :ok
-    end
+    # Clear any existing subscriptions
+    SubscriptionManager.clear_all_subscriptions()
+
+    # Clear indexes (they are initialized by SimpleSubscriptionManager)
+    CharacterIndex.clear()
+    SystemIndex.clear()
 
     :ok
   end
@@ -70,33 +60,6 @@ defmodule WandererKills.CharacterSubscriptionIntegrationTest do
       |> Map.put_new("damage_done", 100)
       |> Map.put_new("final_blow", false)
     end)
-  end
-
-  setup do
-    # Ensure required processes are started
-    start_supervised_if_needed(WandererKills.Subs.SubscriptionSupervisor)
-    start_supervised_if_needed(WandererKills.Subs.Subscriptions.CharacterIndex)
-    start_supervised_if_needed(WandererKills.Subs.Subscriptions.SystemIndex)
-
-    # Clear all state without restarting the application
-    WandererKills.TestHelpers.clear_all_caches()
-    CharacterIndex.clear()
-    SystemIndex.clear()
-    # Skip cache clearing - let it be handled by TestHelpers.clear_all_caches()
-    # WandererKills.Ingest.Killmails.CharacterCache.clear_cache()
-    KillmailStore.clear()
-
-    # Clear all subscriptions to ensure clean state
-    SubscriptionManager.clear_all_subscriptions()
-
-    :ok
-  end
-
-  defp start_supervised_if_needed(module) do
-    case Process.whereis(module) do
-      nil -> start_supervised!(module)
-      _pid -> :ok
-    end
   end
 
   describe "character-based webhook subscriptions" do
@@ -167,10 +130,10 @@ defmodule WandererKills.CharacterSubscriptionIntegrationTest do
 
       [sub] = subscriptions
       # Character IDs are sorted in the subscription
-      assert Enum.sort(sub["character_ids"]) == Enum.sort([90_379_338, 95_465_499])
+      assert Enum.sort(sub.character_ids) == Enum.sort([90_379_338, 95_465_499])
 
       # Verify the Filter module correctly identifies matching killmails
-      alias WandererKills.Api.Subs.Subscriptions.Filter
+      alias WandererKills.Subs.Filter
 
       assert Filter.matches_subscription?(killmail_with_victim_match, sub)
       assert Filter.matches_subscription?(killmail_with_attacker_match, sub)
@@ -253,7 +216,7 @@ defmodule WandererKills.CharacterSubscriptionIntegrationTest do
 
       # Verify filtering
       [sub] = SubscriptionManager.list_subscriptions()
-      alias WandererKills.Api.Subs.Subscriptions.Filter
+      alias WandererKills.Subs.Filter
 
       assert Filter.matches_subscription?(killmail_system_match, sub)
       assert Filter.matches_subscription?(killmail_character_match, sub)
@@ -300,7 +263,7 @@ defmodule WandererKills.CharacterSubscriptionIntegrationTest do
         })
 
       [sub] = SubscriptionManager.list_subscriptions()
-      alias WandererKills.Api.Subs.Subscriptions.Filter
+      alias WandererKills.Subs.Filter
 
       # Time the filtering operation
       {time, result} =

@@ -9,7 +9,7 @@ defmodule MigrationPerformanceTest do
 
   use ExUnit.Case, async: false
 
-  alias WandererKills.Subs.Subscriptions.{CharacterIndex, SystemIndex}
+  alias WandererKills.Subs.{CharacterIndex, SystemIndex}
 
   @test_character_ids [123_456, 789_012, 345_678, 901_234, 567_890]
   @test_system_ids [30_000_142, 30_000_144, 30_000_148, 30_001_407, 30_045_349]

@@ -1,18 +1,25 @@
 defmodule WandererKills.Core.Observability.Monitoring do
   @moduledoc """
-  Unified monitoring and observability for the WandererKills application.
+  Consolidated monitoring and observability for the WandererKills application.
 
-  This module consolidates health monitoring, metrics collection, telemetry measurements,
-  and instrumentation functionality into a single observability interface.
+  This module consolidates functionality from monitoring.ex, unified_status.ex, and parts
+  of statistics.ex into a single observability interface. It provides:
+
+  - System health monitoring and status reporting
+  - Unified status aggregation and periodic reporting
+  - Statistical calculations and aggregations
+  - Telemetry measurements and periodic data gathering
+  - System resource monitoring
+  - Parser statistics tracking
 
   ## Features
 
   - Cache health monitoring and metrics collection
   - Application health status and uptime tracking
-  - Telemetry measurements and periodic data gathering
-  - Unified error handling and logging
-  - Periodic health checks with configurable intervals
+  - Periodic status reporting with comprehensive system overview
   - System metrics collection (memory, CPU, processes)
+  - API and WebSocket performance tracking
+  - Statistical calculations for rates, percentages, and aggregations
 
   ## Usage
 
@@ -23,22 +30,15 @@ defmodule WandererKills.Core.Observability.Monitoring do
   # Check overall health
   {:ok, health} = Monitoring.check_health()
 
-  # Get metrics
-  {:ok, metrics} = Monitoring.get_metrics()
+  # Get unified status report
+  status = Monitoring.get_unified_status()
+
+  # Force immediate status report
+  Monitoring.report_status_now()
 
   # Get stats for a specific cache
-  {:ok, stats} = Monitoring.get_cache_stats(:killmails_cache)
-
-  # Telemetry measurements (called by TelemetryPoller)
-  Monitoring.measure_http_requests()
-  Monitoring.measure_cache_operations()
-  Monitoring.measure_fetch_operations()
+  {:ok, stats} = Monitoring.get_cache_stats(:wanderer_cache)
   ```
-
-  ## Cache Names
-
-  The following cache names are monitored:
-  - `:wanderer_cache` - Unified cache with namespaced keys (killmails, systems, ESI data)
   """
 
   use GenServer
@@ -49,11 +49,46 @@ defmodule WandererKills.Core.Observability.Monitoring do
 
   @health_check_interval :timer.minutes(5)
   @summary_interval :timer.minutes(5)
+  # @report_interval_ms 5 * 60 * 1_000  # Unused module attribute
+
+  # @default_api_metrics %{  # Unused module attribute
+  #   requests_per_minute: 0,
+  #   total_requests: 0,
+  #   error_count: 0,
+  #   avg_duration_ms: 0
+  # }
+
+  @typedoc "Internal server state"
+  @type state :: %{
+          interval_ms: pos_integer(),
+          last_report_at: DateTime.t(),
+          parser_stats: map()
+        }
 
   # Client API
 
   def start_link(opts \\ []) do
     GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+  end
+
+  # ============================================================================
+  # Unified Status Functions (from unified_status.ex)
+  # ============================================================================
+
+  @doc """
+  Generates and logs a comprehensive status report immediately.
+  """
+  @spec report_status_now() :: :ok
+  def report_status_now do
+    GenServer.cast(__MODULE__, :report_now)
+  end
+
+  @doc """
+  Gets the current unified status of all subsystems.
+  """
+  @spec get_unified_status() :: map()
+  def get_unified_status do
+    GenServer.call(__MODULE__, :get_unified_status)
   end
 
   @doc """

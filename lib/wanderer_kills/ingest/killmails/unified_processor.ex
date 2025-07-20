@@ -155,9 +155,14 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
         {:ok, :kill_older}
 
       {:ok, validated} ->
-        with {:ok, enriched} <- maybe_enrich_killmail(validated, opts),
-             :ok <- maybe_store_killmail(enriched, opts) do
-          {:ok, convert_to_struct(enriched)}
+        # Early exit if only validation requested
+        if Keyword.get(opts, :validate_only, false) do
+          {:ok, convert_to_struct(validated)}
+        else
+          with {:ok, enriched} <- maybe_enrich_killmail(validated, opts),
+               :ok <- maybe_store_killmail(enriched, opts) do
+            {:ok, convert_to_struct(enriched)}
+          end
         end
 
       {:error, _} = error ->
@@ -263,11 +268,8 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
   end
 
   defp enrich_single_killmail(killmail) do
-    case Enrichment.enrich_killmail(killmail) do
-      {:ok, enriched} -> enriched
-      # Fall back to unenriched data
-      {:error, _reason} -> killmail
-    end
+    {:ok, enriched} = Enrichment.enrich_killmail(killmail)
+    enriched
   end
 
   defp store_killmails_batch(killmails) do

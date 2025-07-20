@@ -149,15 +149,17 @@ defmodule WandererKills.Core.ShipTypes.Cache do
     Logger.debug("Warming ship types cache with #{map_size(ship_types_map)} entries")
 
     # Store the complete map for quick access
-    with {:ok, _} <- put_ship_types_map(ship_types_map) do
-      # Also store individual ship types for direct lookups
-      ship_types_list = Map.to_list(ship_types_map)
+    case put_ship_types_map(ship_types_map) do
+      {:ok, _} ->
+        # Also store individual ship types for direct lookups
+        ship_types_list = Map.to_list(ship_types_map)
 
-      {:ok, count} = put_ship_types_batch(ship_types_list)
-      Logger.debug("Cache warming complete: #{count} ship types cached")
-      {:ok, count}
-    else
-      {:error, _} = error -> error
+        {:ok, count} = put_ship_types_batch(ship_types_list)
+        Logger.debug("Cache warming complete: #{count} ship types cached")
+        {:ok, count}
+
+      {:error, _} = error ->
+        error
     end
   end
 

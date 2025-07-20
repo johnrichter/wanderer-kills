@@ -11,7 +11,7 @@ defmodule WandererKillsWeb.SubscriptionController do
   use WandererKillsWeb, :controller
 
   alias WandererKills.Core.Support.Error
-  alias WandererKills.Subs.SubscriptionManager
+  alias WandererKills.Subs.SimpleSubscriptionManager
 
   @doc """
   Create a new webhook subscription.
@@ -31,7 +31,7 @@ defmodule WandererKillsWeb.SubscriptionController do
   @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def create(conn, params) do
     with {:ok, attrs} <- validate_create_params(params),
-         {:ok, subscription_id} <- SubscriptionManager.add_subscription(attrs) do
+         {:ok, subscription_id} <- SimpleSubscriptionManager.add_subscription(attrs) do
       conn
       |> put_status(:created)
       |> json(%{
@@ -70,12 +70,27 @@ defmodule WandererKillsWeb.SubscriptionController do
   """
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, _params) do
-    subscriptions = SubscriptionManager.list_subscriptions()
+    subscriptions = SimpleSubscriptionManager.list_subscriptions()
+
+    # Convert structs to maps for JSON serialization
+    subscription_maps =
+      Enum.map(subscriptions, fn sub ->
+        %{
+          id: sub.id,
+          subscriber_id: sub.subscriber_id,
+          type: sub.type,
+          system_ids: sub.system_ids,
+          character_ids: sub.character_ids,
+          callback_url: sub.callback_url,
+          created_at: sub.created_at,
+          updated_at: sub.updated_at
+        }
+      end)
 
     conn
     |> json(%{
       data: %{
-        subscriptions: subscriptions,
+        subscriptions: subscription_maps,
         count: length(subscriptions)
       }
     })
@@ -88,7 +103,7 @@ defmodule WandererKillsWeb.SubscriptionController do
   """
   @spec stats(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def stats(conn, _params) do
-    stats = SubscriptionManager.get_stats()
+    stats = SimpleSubscriptionManager.get_stats()
 
     conn
     |> json(%{
@@ -103,7 +118,7 @@ defmodule WandererKillsWeb.SubscriptionController do
   """
   @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def delete(conn, %{"subscriber_id" => subscriber_id}) do
-    case SubscriptionManager.unsubscribe(subscriber_id) do
+    case SimpleSubscriptionManager.unsubscribe(subscriber_id) do
       :ok ->
         conn
         |> json(%{

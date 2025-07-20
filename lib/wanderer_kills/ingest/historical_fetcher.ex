@@ -14,7 +14,7 @@ defmodule WandererKills.Ingest.HistoricalFetcher do
   alias WandererKills.Core.Support.{Error, SupervisedTask}
   alias WandererKills.Ingest.Killmails.{UnifiedProcessor, ZkbClient}
   alias WandererKills.Ingest.SmartRateLimiter
-  alias WandererKills.Api.Subs.SubscriptionManager
+  alias WandererKills.Subs.SimpleSubscriptionManager, as: SubscriptionManager
   # Conditional web dependency
 
   @type preload_request :: %{
@@ -575,9 +575,9 @@ defmodule WandererKills.Ingest.HistoricalFetcher do
 
   # Safely broadcast only if web endpoint is available
   defp safe_broadcast(topic, event, payload) do
-    case Code.ensure_loaded(WandererKills.Api.Web.Endpoint) do
+    case Code.ensure_loaded(WandererKillsWeb.Endpoint) do
       {:module, _} ->
-        WandererKills.Api.Web.Endpoint.broadcast(topic, event, payload)
+        WandererKillsWeb.Endpoint.broadcast(topic, event, payload)
 
       {:error, _} ->
         Logger.debug("Skipping broadcast - web endpoint not available",

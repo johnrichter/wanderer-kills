@@ -1,7 +1,7 @@
 defmodule WandererKills.ApiSmokeTest do
   use WandererKills.UnifiedTestCase, async: false, type: :conn
 
-  @endpoint WandererKills.Api.Web.Endpoint
+  @endpoint WandererKillsWeb.Endpoint
 
   test "GET /ping returns pong", %{conn: conn} do
     conn = get(conn, "/ping")

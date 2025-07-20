@@ -138,8 +138,48 @@ defmodule WandererKills.TestHelpers do
     Mox.set_mox_global()
 
     # HTTP client mocks - Core.Http.Behaviour implementations
-    Mox.stub(WandererKills.Ingest.Http.Client.Mock, :get, fn _url, _headers, _opts ->
-      {:ok, %{status: 200, body: Jason.encode!(%{"data" => "mock_response"})}}
+    Mox.stub(WandererKills.Ingest.Http.Client.Mock, :get, fn url, _headers, _opts ->
+      cond do
+        String.contains?(url, "/universe/types/") ->
+          # Mock ESI ship type responses
+          type_id = url |> String.split("/") |> List.last() |> String.replace("/", "")
+
+          ship_data = %{
+            "type_id" => String.to_integer(type_id),
+            "name" => "Test Ship Type #{type_id}",
+            "group_id" => 25,
+            "category_id" => 6
+          }
+
+          {:ok, %{status: 200, body: Jason.encode!(ship_data)}}
+
+        String.contains?(url, "/universe/characters/") ->
+          # Mock ESI character responses  
+          char_id = url |> String.split("/") |> Enum.at(-2)
+
+          char_data = %{
+            "character_id" => String.to_integer(char_id),
+            "name" => "Test Character #{char_id}",
+            "corporation_id" => 98_765
+          }
+
+          {:ok, %{status: 200, body: Jason.encode!(char_data)}}
+
+        String.contains?(url, "/universe/corporations/") ->
+          # Mock ESI corporation responses
+          corp_id = url |> String.split("/") |> Enum.at(-2)
+
+          corp_data = %{
+            "corporation_id" => String.to_integer(corp_id),
+            "name" => "Test Corporation #{corp_id}",
+            "alliance_id" => 54_321
+          }
+
+          {:ok, %{status: 200, body: Jason.encode!(corp_data)}}
+
+        true ->
+          {:ok, %{status: 200, body: Jason.encode!(%{"data" => "mock_response"})}}
+      end
     end)
 
     Mox.stub(WandererKills.Ingest.Http.Client.Mock, :get_with_rate_limit, fn url, _opts ->
@@ -290,21 +330,25 @@ defmodule WandererKills.TestHelpers do
     tables = [:character_subscription_index, :system_subscription_index, :sse_connections]
 
     Enum.each(tables, fn table ->
-      case :ets.info(table) do
-        :undefined ->
-          # Create the table if it doesn't exist (for controller tests)
-          if table == :sse_connections do
-            :ets.new(table, [:set, :public, :named_table])
-          end
-
-          :ok
-
-        _ ->
-          :ets.delete_all_objects(table)
-      end
+      clear_or_create_table(table)
     end)
 
     :ok
+  end
+
+  defp clear_or_create_table(table) do
+    case :ets.info(table) do
+      :undefined ->
+        # Create the table if it doesn't exist (for controller tests)
+        if table == :sse_connections do
+          :ets.new(table, [:set, :public, :named_table])
+        end
+
+        :ok
+
+      _ ->
+        :ets.delete_all_objects(table)
+    end
   end
 
   def expect_mock(mock_module, function_name, arity, return_value) do

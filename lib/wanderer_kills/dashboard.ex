@@ -13,7 +13,7 @@ defmodule WandererKills.Dashboard do
 
   alias WandererKills.Core.Observability.{
     Health,
-    UnifiedStatus
+    Monitoring
   }
 
   alias WandererKills.Utils
@@ -53,7 +53,7 @@ defmodule WandererKills.Dashboard do
   def get_dashboard_data do
     try do
       # Gather all status information
-      status = UnifiedStatus.get_status()
+      status = Monitoring.get_unified_status()
 
       # Get health information - check both application and cache
       {:ok, full_health} = Health.check_health(components: [:application, :cache])

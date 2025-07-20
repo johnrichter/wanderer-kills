@@ -8,7 +8,7 @@ defmodule WandererKills.Application do
     1. EtsOwner for WebSocket stats tracking
     2. A Task.Supervisor for background jobs
     3. Phoenix.PubSub for event broadcasting
-    4. SubscriptionSupervisor and related components for subscription handling
+    4. SimpleSubscriptionManager for simplified subscription handling
     5. Cachex instance for unified caching
     6. Observability/monitoring processes
     7. Phoenix Endpoint (WandererKillsWeb.Endpoint)
@@ -73,9 +73,7 @@ defmodule WandererKills.Application do
       WandererKills.Core.EtsOwner,
       Task.Supervisor.child_spec(name: WandererKills.TaskSupervisor),
       {Phoenix.PubSub, name: WandererKills.PubSub},
-      WandererKills.Api.Subs.Subscriptions.CharacterIndex,
-      WandererKills.Api.Subs.Subscriptions.SystemIndex,
-      WandererKills.Api.Subs.SubscriptionSupervisor,
+      WandererKills.Subs.SimpleSubscriptionManager,
       WandererKills.Ingest.HistoricalFetcher,
       WandererKills.Core.Storage.CleanupWorker,
       WandererKills.Core.Storage.MemoryMonitor
@@ -103,16 +101,13 @@ defmodule WandererKills.Application do
 
   defp maybe_add_request_coalescer(children, _), do: children
 
-  # Observability and monitoring processes
+  # Observability and monitoring processes (consolidated)
   defp observability_children do
     [
-      WandererKills.Core.Observability.ApiTracker,
       WandererKills.Core.Observability.Metrics,
       WandererKills.Core.Observability.Monitoring,
       WandererKills.Core.Observability.Telemetry,
-      WandererKills.Core.Observability.WebSocketStats,
-      WandererKills.Core.Observability.UnifiedStatus,
-      WandererKills.Api.Channels.HeartbeatMonitor,
+      WandererKillsWeb.Channels.HeartbeatMonitor,
       {:telemetry_poller, measurements: telemetry_measurements(), period: :timer.seconds(10)}
     ]
   end
@@ -144,8 +139,7 @@ defmodule WandererKills.Application do
       {WandererKills.Core.Observability.Monitoring, :measure_http_requests, []},
       {WandererKills.Core.Observability.Monitoring, :measure_cache_operations, []},
       {WandererKills.Core.Observability.Monitoring, :measure_fetch_operations, []},
-      {WandererKills.Core.Observability.Monitoring, :measure_system_resources, []},
-      {WandererKills.Core.Observability.WebSocketStats, :measure_websocket_metrics, []}
+      {WandererKills.Core.Observability.Monitoring, :measure_system_resources, []}
     ]
   end
 
@@ -154,7 +148,7 @@ defmodule WandererKills.Application do
     if start_web_components?() do
       children ++
         [
-          WandererKills.Api.Web.Endpoint
+          WandererKillsWeb.Endpoint
         ]
     else
       children

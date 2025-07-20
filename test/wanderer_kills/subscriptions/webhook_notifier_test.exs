@@ -1,9 +1,9 @@
-defmodule WandererKills.Subs.Subscriptions.WebhookNotifierTest do
+defmodule WandererKills.Subs.WebhookNotifierTest do
   use WandererKills.TestCase, async: false
   import Mox
 
   alias WandererKills.Core.Support.Error
-  alias WandererKills.Subs.Subscriptions.WebhookNotifier
+  alias WandererKills.Subs.WebhookNotifier
 
   setup do
     # Configure HTTP client to use mock

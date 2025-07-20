@@ -1,24 +1,19 @@
 defmodule WandererKills.Integration.WebSocketStreamingTest do
   use ExUnit.Case, async: false
-  import Phoenix.ChannelTest
-  alias WandererKills.Api.Channels.KillmailChannel
 
-  @endpoint WandererKills.Api.Web.Endpoint
+  import Phoenix.ChannelTest
+  alias WandererKillsWeb.KillmailChannel
+  alias WandererKills.Subs.SimpleSubscriptionManager
+
+  @endpoint WandererKillsWeb.Endpoint
 
   setup do
     # Setup mocks for HTTP client
     WandererKills.TestHelpers.setup_mocks()
 
-    # Clear all caches and tables
+    # Clear all caches and subscription-specific tables only
     WandererKills.TestHelpers.clear_all_caches()
-    WandererKills.TestHelpers.clear_ets_tables()
-
-    # Start required processes if not already started
-    # First ensure the registry is started
-    case Process.whereis(WandererKills.Api.Subs.SubscriptionRegistry) do
-      nil -> Registry.start_link(keys: :unique, name: WandererKills.Api.Subs.SubscriptionRegistry)
-      _pid -> :ok
-    end
+    WandererKills.TestHelpers.clear_subscription_ets_tables()
 
     # Ensure TaskSupervisor is started
     case Process.whereis(WandererKills.TaskSupervisor) do
@@ -26,33 +21,19 @@ defmodule WandererKills.Integration.WebSocketStreamingTest do
       _pid -> :ok
     end
 
-    # Start processes if not already running
-    case Process.whereis(WandererKills.Api.Subs.SubscriptionSupervisor) do
-      nil -> start_supervised!(WandererKills.Api.Subs.SubscriptionSupervisor)
+    # Ensure SimpleSubscriptionManager is started
+    case Process.whereis(SimpleSubscriptionManager) do
+      nil -> start_supervised!(SimpleSubscriptionManager)
       _pid -> :ok
     end
 
-    case Process.whereis(WandererKills.Api.Subs.Subscriptions.CharacterIndex) do
-      nil -> start_supervised!(WandererKills.Api.Subs.Subscriptions.CharacterIndex)
-      _pid -> :ok
-    end
-
-    case Process.whereis(WandererKills.Api.Subs.Subscriptions.SystemIndex) do
-      nil -> start_supervised!(WandererKills.Api.Subs.Subscriptions.SystemIndex)
-      _pid -> :ok
-    end
+    # Clear any existing subscriptions
+    SimpleSubscriptionManager.clear_all_subscriptions()
 
     # Connect to socket and join channel
-    {:ok, socket} = connect(WandererKills.Api.Web.UserSocket, %{})
+    {:ok, socket} = connect(WandererKillsWeb.UserSocket, %{})
     {:ok, _, socket} = subscribe_and_join(socket, KillmailChannel, "killmails:lobby")
     {:ok, socket: socket}
-  end
-
-  defp start_supervised_if_needed(module) do
-    case Process.whereis(module) do
-      nil -> start_supervised!(module)
-      _pid -> :ok
-    end
   end
 
   @tag :integration
@@ -94,7 +75,7 @@ defmodule WandererKills.Integration.WebSocketStreamingTest do
   @tag :integration
   test "multiple clients receive broadcasts", %{socket: socket1} do
     # Create second socket connection
-    {:ok, socket2} = connect(WandererKills.Api.Web.UserSocket, %{})
+    {:ok, socket2} = connect(WandererKillsWeb.UserSocket, %{})
     {:ok, _, socket2} = subscribe_and_join(socket2, KillmailChannel, "killmails:lobby", %{})
 
     # Both subscribe to same system

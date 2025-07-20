@@ -10,13 +10,13 @@ defmodule WandererKillsWeb.EnhancedKillStreamController do
   - Transition signals between historical and real-time modes
   """
 
-  use WandererKills.Api.Web, :controller
+  use WandererKillsWeb, :controller
   use OpenApiSpex.ControllerSpecs
 
   alias Phoenix.PubSub
   alias WandererKills.Core.Support.{Error, Utils}
-  alias WandererKills.Api.Sse.{EventFormatter, FilterHandler, FilterParser}
-  alias WandererKills.Api.Subs.Preloader
+  alias WandererKills.SSE.{EventFormatter, FilterHandler, FilterParser}
+  alias WandererKills.Subs.Preloader
 
   require Logger
 

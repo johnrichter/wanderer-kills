@@ -212,7 +212,7 @@ defmodule WandererKills.Core.Observability.Health do
   end
 
   defp check_character_subscription_health do
-    alias WandererKills.Api.Subs.Subscriptions.CharacterIndex
+    alias WandererKills.Subs.CharacterIndex
 
     try do
       stats = CharacterIndex.get_stats()
@@ -242,7 +242,7 @@ defmodule WandererKills.Core.Observability.Health do
   end
 
   defp check_system_subscription_health do
-    alias WandererKills.Api.Subs.Subscriptions.SystemIndex
+    alias WandererKills.Subs.SystemIndex
 
     try do
       stats = SystemIndex.get_stats()
@@ -314,14 +314,14 @@ defmodule WandererKills.Core.Observability.Health do
   defp get_component_metrics(:subscriptions, _opts) do
     char_stats =
       try do
-        WandererKills.Api.Subs.Subscriptions.CharacterIndex.get_stats()
+        WandererKills.Subs.CharacterIndex.get_stats()
       catch
         :exit, _ -> %{}
       end
 
     sys_stats =
       try do
-        WandererKills.Api.Subs.Subscriptions.SystemIndex.get_stats()
+        WandererKills.Subs.SystemIndex.get_stats()
       catch
         :exit, _ -> %{}
       end

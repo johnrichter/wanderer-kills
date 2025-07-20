@@ -8,7 +8,7 @@ defmodule WandererKillsWeb.HealthController do
 
   use WandererKillsWeb, :controller
 
-  alias WandererKills.Core.Observability.{Health, UnifiedStatus}
+  alias WandererKills.Core.Observability.{Health, Monitoring}
 
   @doc """
   Simple ping endpoint for basic health checks.
@@ -52,7 +52,7 @@ defmodule WandererKillsWeb.HealthController do
   """
   @spec status(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def status(conn, _params) do
-    status = UnifiedStatus.get_status()
+    status = Monitoring.get_unified_status()
 
     # Format response similar to what Status.get_service_status() would have returned
     response = %{

@@ -6,10 +6,10 @@ defmodule WandererKillsWeb.KillStreamController do
   by system IDs, character IDs, and minimum ISK value.
   """
 
-  use WandererKills.Api.Web, :controller
+  use WandererKillsWeb, :controller
   use OpenApiSpex.ControllerSpecs
 
-  alias WandererKills.Api.Sse.FilterParser
+  alias WandererKills.SSE.FilterParser
   alias WandererKills.Core.Support.Error
   alias WandererKills.Core.Support.Utils
 
@@ -164,12 +164,12 @@ defmodule WandererKillsWeb.KillStreamController do
     }
 
     # Broadcast using the same mechanism as real killmails
-    WandererKills.Subs.Subscriptions.Broadcaster.broadcast_killmail_update(30_000_142, [
+    WandererKills.Subs.Broadcaster.broadcast_killmail_update(30_000_142, [
       test_killmail
     ])
 
     # Also send a direct SSE test message
-    alias WandererKills.Api.Sse.Broadcaster, as: SSEBroadcaster
+    alias WandererKills.SSE.Broadcaster, as: SSEBroadcaster
     alias WandererKills.Core.Support.Utils
     system_topic = Utils.system_topic(30_000_142)
     SSEBroadcaster.broadcast_test_message(system_topic)

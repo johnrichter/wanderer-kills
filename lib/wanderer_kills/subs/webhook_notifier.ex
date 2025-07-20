@@ -1,4 +1,4 @@
-defmodule WandererKills.Api.Subs.Subscriptions.WebhookNotifier do
+defmodule WandererKills.Subs.WebhookNotifier do
   @moduledoc """
   Handles webhook notifications for killmail subscriptions.
 

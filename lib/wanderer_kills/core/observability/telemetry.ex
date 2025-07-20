@@ -2,12 +2,14 @@ defmodule WandererKills.Core.Observability.Telemetry do
   @moduledoc """
   Consolidated telemetry system for WandererKills.
 
-  This module combines telemetry event handling, metrics aggregation, and batch processing
-  telemetry into a single cohesive system. It provides:
+  This module combines telemetry event handling, metrics aggregation, batch processing
+  telemetry, and task tracking from telemetry_metrics.ex into a single cohesive system. 
+  It provides:
 
   - Event execution and handler management
   - Metrics aggregation and storage
   - Batch processing telemetry
+  - Task event tracking and metrics
   - Centralized event logging
 
   ## Architecture
@@ -16,6 +18,7 @@ defmodule WandererKills.Core.Observability.Telemetry do
   - ETS table for metrics storage
   - GenServer for metrics aggregation
   - Telemetry handlers for event processing
+  - Task-specific event handlers for compatibility
 
   ## Events
 
@@ -28,6 +31,7 @@ defmodule WandererKills.Core.Observability.Telemetry do
   - SSE events (connections, events)
   - Character/System subscription events
   - Batch processing events
+  - Task lifecycle events (start, stop, error)
   """
 
   use GenServer
@@ -380,6 +384,27 @@ defmodule WandererKills.Core.Observability.Telemetry do
   end
 
   @doc """
+  Reset all metrics to zero with task-specific initialization.
+  Provides compatibility with telemetry_metrics.ex.
+  """
+  def reset_metrics_with_tasks do
+    reset_metrics()
+
+    # Initialize task-specific counters
+    set_gauge(:tasks_started, 0)
+    set_gauge(:tasks_completed, 0)
+    set_gauge(:tasks_failed, 0)
+    set_gauge(:preload_tasks_started, 0)
+    set_gauge(:preload_tasks_completed, 0)
+    set_gauge(:preload_tasks_failed, 0)
+    set_gauge(:webhook_tasks_started, 0)
+    set_gauge(:webhook_tasks_completed, 0)
+    set_gauge(:webhook_tasks_failed, 0)
+    set_gauge(:webhooks_sent, 0)
+    set_gauge(:webhooks_failed, 0)
+  end
+
+  @doc """
   Increment a counter metric.
   """
   def increment_counter(key, value \\ 1) do
@@ -411,6 +436,7 @@ defmodule WandererKills.Core.Observability.Telemetry do
 
     # Attach telemetry handlers
     attach_default_handlers()
+    attach_task_handlers()
 
     {:ok, %{}}
   end
@@ -475,6 +501,32 @@ defmodule WandererKills.Core.Observability.Telemetry do
         [:wanderer_kills, :sse, :event, :sent]
       ],
       &handle_metric_event/4,
+      nil
+    )
+  end
+
+  @doc """
+  Attach task event handlers for compatibility with telemetry_metrics.ex.
+  """
+  def attach_task_handlers do
+    handler_id = "telemetry-task-handler"
+
+    # Detach existing handler if it exists
+    try do
+      :telemetry.detach(handler_id)
+    rescue
+      _ -> :ok
+    end
+
+    # Attach handler for task events
+    attach_many(
+      handler_id,
+      [
+        [:wanderer_kills, :task, :start],
+        [:wanderer_kills, :task, :stop],
+        [:wanderer_kills, :task, :error]
+      ],
+      &handle_task_event/4,
       nil
     )
   end
@@ -699,5 +751,72 @@ defmodule WandererKills.Core.Observability.Telemetry do
   defp handle_batch_event(_event, _measurements, _metadata, _config) do
     # Ignore other events
     :ok
+  end
+
+  # Task event handlers (from telemetry_metrics.ex)
+  defp handle_task_event(event, _measurements, metadata, _config) do
+    task_name = Map.get(metadata, :task_name, "")
+    task_type = determine_task_type(task_name)
+
+    case event do
+      [:wanderer_kills, :task, :start] ->
+        handle_task_start(task_type)
+
+      [:wanderer_kills, :task, :stop] ->
+        handle_task_stop(task_type)
+
+      [:wanderer_kills, :task, :error] ->
+        handle_task_error(task_type)
+    end
+  end
+
+  defp determine_task_type(task_name) do
+    cond do
+      String.contains?(task_name, "preload") -> :preload
+      String.contains?(task_name, "webhook") -> :webhook
+      true -> :generic
+    end
+  end
+
+  defp handle_task_start(task_type) do
+    increment_counter(:tasks_started)
+
+    case task_type do
+      :preload -> increment_counter(:preload_tasks_started)
+      :webhook -> increment_counter(:webhook_tasks_started)
+      :generic -> :ok
+    end
+  end
+
+  defp handle_task_stop(task_type) do
+    increment_counter(:tasks_completed)
+
+    case task_type do
+      :preload ->
+        increment_counter(:preload_tasks_completed)
+
+      :webhook ->
+        increment_counter(:webhook_tasks_completed)
+        increment_counter(:webhooks_sent)
+
+      :generic ->
+        :ok
+    end
+  end
+
+  defp handle_task_error(task_type) do
+    increment_counter(:tasks_failed)
+
+    case task_type do
+      :preload ->
+        increment_counter(:preload_tasks_failed)
+
+      :webhook ->
+        increment_counter(:webhook_tasks_failed)
+        increment_counter(:webhooks_failed)
+
+      :generic ->
+        :ok
+    end
   end
 end

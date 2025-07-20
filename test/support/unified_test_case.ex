@@ -62,14 +62,14 @@ defmodule WandererKills.UnifiedTestCase do
         case test_type do
           :conn ->
             quote do
-              @endpoint WandererKills.Api.Web.Endpoint
+              @endpoint WandererKillsWeb.Endpoint
               use Phoenix.ConnTest, async: unquote(async)
               import WandererKills.UnifiedTestCase
             end
 
           :channel ->
             quote do
-              @endpoint WandererKills.Api.Web.Endpoint
+              @endpoint WandererKillsWeb.Endpoint
               import Phoenix.ChannelTest
               import WandererKills.UnifiedTestCase
             end
@@ -103,15 +103,25 @@ defmodule WandererKills.UnifiedTestCase do
   Unified setup function that configures the test environment based on options.
   """
   def setup_test_environment(context, opts) do
-    alias WandererKills.Api.Subs.SubscriptionManager
-    alias WandererKills.Api.Subs.Subscriptions.{CharacterIndex, SystemIndex}
-
-    # Set Mox to private mode
-    Mox.set_mox_private()
-
     # Set up unique test environment
     unique_id = System.unique_integer([:positive])
     Process.put(:test_unique_id, unique_id)
+
+    # Perform setup operations
+    perform_setup_operations(context, opts)
+
+    # Build base context
+    base_context = %{test_id: unique_id}
+
+    # Add type-specific context
+    add_type_specific_context(base_context, opts[:type])
+  end
+
+  defp perform_setup_operations(context, opts) do
+    # Configure mox mode
+    unless opts[:mox_mode] == :global do
+      # Private mode is the default in ExUnit  
+    end
 
     # Clear caches if requested
     if opts[:clear_caches] do
@@ -123,6 +133,14 @@ defmodule WandererKills.UnifiedTestCase do
       WandererKills.TestHelpers.setup_mocks()
     end
 
+    # Clear subscription resources
+    clear_subscription_resources(opts)
+  end
+
+  defp clear_subscription_resources(opts) do
+    alias WandererKills.Subs.SimpleSubscriptionManager
+    alias WandererKills.Subs.{CharacterIndex, SystemIndex}
+
     # Clear subscription indexes if requested
     if opts[:clear_indexes] do
       safe_clear(fn -> CharacterIndex.clear() end)
@@ -131,14 +149,12 @@ defmodule WandererKills.UnifiedTestCase do
 
     # Clear all subscriptions if requested
     if opts[:clear_subscriptions] do
-      safe_clear(fn -> SubscriptionManager.clear_all_subscriptions() end)
+      safe_clear(fn -> SimpleSubscriptionManager.clear_all_subscriptions() end)
     end
+  end
 
-    # Build base context
-    base_context = %{test_id: unique_id}
-
-    # Add type-specific context
-    case opts[:type] do
+  defp add_type_specific_context(base_context, type) do
+    case type do
       :conn ->
         Map.put(base_context, :conn, Phoenix.ConnTest.build_conn())
 

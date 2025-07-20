@@ -3,8 +3,8 @@ defmodule WandererKills.Debug.ConnectionCleanup do
   Tools to clean up leaked WebSocket connections and orphaned processes
   """
 
-  alias WandererKills.Core.Observability.WebSocketStats
-  alias WandererKills.Api.Subs.SubscriptionManager
+  alias WandererKills.Subs.SimpleSubscriptionManager, as: SubscriptionManager
+  alias WandererKills.Core.Observability.Metrics
   require Logger
 
   @doc """
@@ -59,7 +59,7 @@ defmodule WandererKills.Debug.ConnectionCleanup do
     alive_count = length(get_alive_websocket_pids())
 
     # Get current stats
-    {:ok, current_stats} = WebSocketStats.get_stats()
+    {:ok, current_stats} = Metrics.get_websocket_stats()
 
     # Calculate the correction needed
     correction = current_stats.connections.active - alive_count
@@ -69,7 +69,7 @@ defmodule WandererKills.Debug.ConnectionCleanup do
 
       # Send disconnection events to correct the count
       Enum.each(1..correction, fn _ ->
-        WebSocketStats.track_connection(:disconnected, %{reason: :cleanup})
+        Metrics.track_websocket_connection(:disconnected, %{reason: :cleanup})
       end)
     end
 
@@ -166,7 +166,7 @@ defmodule WandererKills.Debug.ConnectionCleanup do
   defp monitor_loop(interval_ms) do
     Process.sleep(interval_ms)
 
-    {:ok, stats} = WebSocketStats.get_stats()
+    {:ok, stats} = Metrics.get_websocket_stats()
     leak_count = stats.connections.total_connected - stats.connections.total_disconnected
 
     if leak_count > 10 do
@@ -191,7 +191,7 @@ defmodule WandererKills.Debug.ConnectionCleanup do
         info
         |> Keyword.get(:dictionary, [])
         |> Enum.any?(fn
-          {:"$initial_call", {WandererKills.Api.Channels.KillmailChannel, _, _}} -> true
+          {:"$initial_call", {WandererKillsWeb.KillmailChannel, _, _}} -> true
           _ -> false
         end)
     end

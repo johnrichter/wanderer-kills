@@ -1,10 +1,12 @@
 defmodule WandererKills.Integration.EventStreamingTest do
   use ExUnit.Case, async: false
+
   import Phoenix.ChannelTest
 
   alias WandererKills.Core.Storage.KillmailStore
+  alias WandererKills.Subs.SimpleSubscriptionManager
 
-  @endpoint WandererKills.Api.Web.Endpoint
+  @endpoint WandererKillsWeb.Endpoint
 
   setup do
     # Setup mocks for HTTP client
@@ -14,41 +16,32 @@ defmodule WandererKills.Integration.EventStreamingTest do
     WandererKills.TestHelpers.clear_all_caches()
     WandererKills.TestHelpers.clear_ets_tables()
 
-    # Start required processes if not already started
-    # First ensure the registry is started
-    case Process.whereis(WandererKills.Api.Subs.SubscriptionRegistry) do
-      nil -> Registry.start_link(keys: :unique, name: WandererKills.Api.Subs.SubscriptionRegistry)
-      _pid -> :ok
-    end
-
     # Ensure TaskSupervisor is started
     case Process.whereis(WandererKills.TaskSupervisor) do
       nil -> start_supervised!({Task.Supervisor, name: WandererKills.TaskSupervisor})
       _pid -> :ok
     end
 
-    start_supervised_if_needed(WandererKills.Api.Subs.SubscriptionSupervisor)
-    start_supervised_if_needed(WandererKills.Api.Subs.Subscriptions.CharacterIndex)
-    start_supervised_if_needed(WandererKills.Api.Subs.Subscriptions.SystemIndex)
+    # Ensure SimpleSubscriptionManager is started
+    case Process.whereis(SimpleSubscriptionManager) do
+      nil -> start_supervised!(SimpleSubscriptionManager)
+      _pid -> :ok
+    end
+
+    # Clear any existing subscriptions
+    SimpleSubscriptionManager.clear_all_subscriptions()
 
     # Connect to socket without using the unified test case
-    {:ok, socket} = connect(WandererKills.Api.Web.UserSocket, %{})
+    {:ok, socket} = connect(WandererKillsWeb.UserSocket, %{})
 
     {:ok, _, socket} =
       subscribe_and_join(
         socket,
-        WandererKills.Api.Channels.KillmailChannel,
+        WandererKillsWeb.KillmailChannel,
         "killmails:lobby"
       )
 
     {:ok, socket: socket}
-  end
-
-  defp start_supervised_if_needed(module) do
-    case Process.whereis(module) do
-      nil -> start_supervised!(module)
-      _pid -> :ok
-    end
   end
 
   @tag :integration
@@ -95,10 +88,10 @@ defmodule WandererKills.Integration.EventStreamingTest do
   @tag :integration
   test "multiple websocket clients receive events", %{socket: socket1} do
     # Create second socket
-    {:ok, socket2} = connect(WandererKills.Api.Web.UserSocket, %{})
+    {:ok, socket2} = connect(WandererKillsWeb.UserSocket, %{})
 
     {:ok, _, socket2} =
-      subscribe_and_join(socket2, WandererKills.Api.Channels.KillmailChannel, "killmails:lobby")
+      subscribe_and_join(socket2, WandererKillsWeb.KillmailChannel, "killmails:lobby")
 
     # Both subscribe to same system
     ref1 = push(socket1, "subscribe_systems", %{"systems" => [30_000_142]})

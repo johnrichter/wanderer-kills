@@ -112,3 +112,9 @@ config :cachex, :default_ttl, :timer.minutes(1)
 # Logger configuration for tests - set to debug to allow testing of log output
 # Note: runtime.exs may override this, so we'll handle it differently
 config :logger, :default_handler, level: :debug
+
+# Configure endpoint for testing
+config :wanderer_kills, WandererKillsWeb.Endpoint,
+  http: [port: 4002],
+  server: false,
+  pubsub_server: WandererKills.PubSub

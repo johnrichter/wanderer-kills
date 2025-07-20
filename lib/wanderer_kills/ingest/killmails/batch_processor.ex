@@ -11,7 +11,7 @@ defmodule WandererKills.Ingest.Killmails.BatchProcessor do
 
   alias WandererKills.Domain.Killmail
   alias WandererKills.Ingest.Killmails.CharacterMatcher
-  alias WandererKills.Subs.Subscriptions.CharacterIndex
+  alias WandererKills.Subs.CharacterIndex
 
   @doc """
   Extracts all unique character IDs from a list of killmails.
@@ -42,16 +42,12 @@ defmodule WandererKills.Ingest.Killmails.BatchProcessor do
     subscription_character_map = %{}
 
     Enum.reduce(character_ids, subscription_character_map, fn character_id, acc ->
-      case CharacterIndex.find_subscriptions_for_entity(character_id) do
+      case CharacterIndex.find_subscriptions_for_character(character_id) do
         [] ->
           acc
 
         subscription_ids ->
-          Enum.reduce(subscription_ids, acc, fn sub_id, acc2 ->
-            Map.update(acc2, sub_id, MapSet.new([character_id]), fn existing ->
-              MapSet.put(existing, character_id)
-            end)
-          end)
+          update_subscription_character_map(subscription_ids, character_id, acc)
       end
     end)
   end
@@ -82,6 +78,14 @@ defmodule WandererKills.Ingest.Killmails.BatchProcessor do
       else
         Map.put(acc, subscription_id, matching_killmails)
       end
+    end)
+  end
+
+  defp update_subscription_character_map(subscription_ids, character_id, acc) do
+    Enum.reduce(subscription_ids, acc, fn sub_id, acc2 ->
+      Map.update(acc2, sub_id, MapSet.new([character_id]), fn existing ->
+        MapSet.put(existing, character_id)
+      end)
     end)
   end
 

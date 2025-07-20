@@ -1,4 +1,4 @@
-defmodule WandererKills.Api.Subs.Subscriptions.Filter do
+defmodule WandererKills.Subs.Filter do
   @moduledoc """
   Provides filtering logic for matching killmails against subscriptions.
 
@@ -75,24 +75,43 @@ defmodule WandererKills.Api.Subs.Subscriptions.Filter do
       iex> Filter.matches_subscription?(killmail, subscription)
       true
   """
-  @spec matches_subscription?(Killmail.t() | map(), map()) :: boolean()
-  def matches_subscription?(killmail, subscription) do
-    system_ids = subscription["system_ids"] || []
-    character_ids = subscription["character_ids"] || []
+  @spec matches_subscription?(Killmail.t() | map(), map() | struct()) :: boolean()
+  def matches_subscription?(%Killmail{} = killmail, subscription) do
+    system_ids = get_field(subscription, :system_ids, [])
+    character_ids = get_field(subscription, :character_ids, [])
 
     # If both lists are empty, this is a wildcard subscription (match everything)
-    cond do
-      Enum.empty?(system_ids) and Enum.empty?(character_ids) ->
-        true
+    if Enum.empty?(system_ids) and Enum.empty?(character_ids) do
+      true
+    else
+      system_match = check_system_match(killmail, subscription)
+      character_match = check_character_match(killmail, subscription)
 
-      is_struct(killmail, Killmail) ->
-        check_killmail_struct_match(killmail, system_ids, character_ids)
+      system_match or character_match
+    end
+  end
 
-      is_map(killmail) ->
-        check_killmail_map_match(killmail, system_ids, character_ids)
+  # Handle plain map killmails (convert to struct first)
+  def matches_subscription?(killmail, subscription) when is_map(killmail) do
+    case Killmail.new(killmail) do
+      {:ok, killmail_struct} ->
+        matches_subscription?(killmail_struct, subscription)
 
-      true ->
-        false
+      {:error, _reason} ->
+        # If we can't convert to struct, try basic matching with the map
+        system_ids = get_field(subscription, :system_ids, [])
+        character_ids = get_field(subscription, :character_ids, [])
+
+        if Enum.empty?(system_ids) and Enum.empty?(character_ids) do
+          true
+        else
+          system_match = killmail["system_id"] in system_ids
+
+          character_match =
+            check_character_match_in_map(killmail, character_ids)
+
+          system_match or character_match
+        end
     end
   end
 
@@ -195,49 +214,48 @@ defmodule WandererKills.Api.Subs.Subscriptions.Filter do
 
   # Private functions
 
-  defp check_killmail_struct_match(
-         %Killmail{system_id: system_id} = killmail,
-         system_ids,
-         character_ids
-       ) do
-    system_match = not Enum.empty?(system_ids) and system_id in system_ids
-
-    character_match =
-      not Enum.empty?(character_ids) and
-        CharacterMatcher.killmail_has_characters?(killmail, character_ids)
-
-    system_match or character_match
-  end
-
-  defp check_killmail_map_match(killmail, system_ids, character_ids) do
-    # Try to convert to struct first for better performance
-    case Killmail.new(killmail) do
-      {:ok, killmail_struct} ->
-        check_killmail_struct_match(killmail_struct, system_ids, character_ids)
-
-      {:error, _reason} ->
-        # Fallback to map-based matching
-        system_match = not Enum.empty?(system_ids) and killmail["system_id"] in system_ids
-
-        character_match =
-          not Enum.empty?(character_ids) and check_character_match_in_map(killmail, character_ids)
-
-        system_match or character_match
-    end
-  end
-
-  defp check_character_match_in_map(killmail, character_ids) do
+  defp check_character_match_in_map(killmail, character_ids) when is_list(character_ids) do
     victim_id = get_in(killmail, ["victim", "character_id"])
+
+    # Check victim
     victim_match = victim_id && victim_id in character_ids
 
-    # Check attackers - short-circuit on first match for performance
+    # Check attackers
+    attackers = killmail["attackers"] || []
+
     attacker_match =
-      (killmail["attackers"] || [])
-      |> Enum.any?(fn attacker ->
+      Enum.any?(attackers, fn attacker ->
         attacker_id = attacker["character_id"]
         attacker_id && attacker_id in character_ids
       end)
 
     victim_match or attacker_match
+  end
+
+  defp check_system_match(%Killmail{system_id: system_id}, subscription) do
+    system_ids = get_field(subscription, :system_ids, [])
+
+    case system_ids do
+      [] -> false
+      ids -> system_id in ids
+    end
+  end
+
+  defp check_character_match(%Killmail{} = killmail, subscription) do
+    character_ids = get_field(subscription, :character_ids, [])
+
+    case character_ids do
+      [] -> false
+      ids -> CharacterMatcher.killmail_has_characters?(killmail, ids)
+    end
+  end
+
+  # Helper to get field from either map or struct
+  defp get_field(data, field, default) when is_struct(data) do
+    Map.get(data, field, default)
+  end
+
+  defp get_field(data, field, default) when is_map(data) do
+    Map.get(data, Atom.to_string(field), default) || Map.get(data, field, default)
   end
 end
