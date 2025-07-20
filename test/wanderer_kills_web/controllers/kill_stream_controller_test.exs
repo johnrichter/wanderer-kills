@@ -1,7 +1,6 @@
 defmodule WandererKillsWeb.KillStreamControllerTest do
   use WandererKills.UnifiedTestCase, async: false, type: :conn
 
-  import Plug.Conn
   import Phoenix.ConnTest
 
   describe "GET /api/v1/kills/stream" do

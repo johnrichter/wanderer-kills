@@ -1,19 +1,58 @@
 defmodule WandererKills.Integration.WebSocketStreamingTest do
   use ExUnit.Case, async: false
   import Phoenix.ChannelTest
+  alias WandererKills.Api.Channels.KillmailChannel
 
-  @endpoint WandererKillsWeb.Endpoint
+  @endpoint WandererKills.Api.Web.Endpoint
 
   setup do
-    # Endpoint is already started by the application
+    # Setup mocks for HTTP client
+    WandererKills.TestHelpers.setup_mocks()
 
-    # Connect to the socket
-    {:ok, socket} = connect(WandererKillsWeb.UserSocket, %{}, %{})
+    # Clear all caches and tables
+    WandererKills.TestHelpers.clear_all_caches()
+    WandererKills.TestHelpers.clear_ets_tables()
 
-    # Join the killmail channel
-    {:ok, _, socket} = subscribe_and_join(socket, "killmails:lobby", %{})
+    # Start required processes if not already started
+    # First ensure the registry is started
+    case Process.whereis(WandererKills.Api.Subs.SubscriptionRegistry) do
+      nil -> Registry.start_link(keys: :unique, name: WandererKills.Api.Subs.SubscriptionRegistry)
+      _pid -> :ok
+    end
 
+    # Ensure TaskSupervisor is started
+    case Process.whereis(WandererKills.TaskSupervisor) do
+      nil -> start_supervised!({Task.Supervisor, name: WandererKills.TaskSupervisor})
+      _pid -> :ok
+    end
+
+    # Start processes if not already running
+    case Process.whereis(WandererKills.Api.Subs.SubscriptionSupervisor) do
+      nil -> start_supervised!(WandererKills.Api.Subs.SubscriptionSupervisor)
+      _pid -> :ok
+    end
+
+    case Process.whereis(WandererKills.Api.Subs.Subscriptions.CharacterIndex) do
+      nil -> start_supervised!(WandererKills.Api.Subs.Subscriptions.CharacterIndex)
+      _pid -> :ok
+    end
+
+    case Process.whereis(WandererKills.Api.Subs.Subscriptions.SystemIndex) do
+      nil -> start_supervised!(WandererKills.Api.Subs.Subscriptions.SystemIndex)
+      _pid -> :ok
+    end
+
+    # Connect to socket and join channel
+    {:ok, socket} = connect(WandererKills.Api.Web.UserSocket, %{})
+    {:ok, _, socket} = subscribe_and_join(socket, KillmailChannel, "killmails:lobby")
     {:ok, socket: socket}
+  end
+
+  defp start_supervised_if_needed(module) do
+    case Process.whereis(module) do
+      nil -> start_supervised!(module)
+      _pid -> :ok
+    end
   end
 
   @tag :integration
@@ -39,10 +78,10 @@ defmodule WandererKills.Integration.WebSocketStreamingTest do
     # Store through KillmailStore which triggers events
     WandererKills.Core.Storage.KillmailStore.put(999_999, 30_000_142, killmail_data)
 
-    # Broadcast the kill event through PubSub
+    # Broadcast the kill event through PubSub using correct topic format
     Phoenix.PubSub.broadcast(
       WandererKills.PubSub,
-      "kills:system:30_000_142",
+      "zkb:system:30000142",
       {:new_kill, killmail_data}
     )
 
@@ -55,8 +94,8 @@ defmodule WandererKills.Integration.WebSocketStreamingTest do
   @tag :integration
   test "multiple clients receive broadcasts", %{socket: socket1} do
     # Create second socket connection
-    {:ok, socket2} = connect(WandererKillsWeb.UserSocket, %{}, %{})
-    {:ok, _, socket2} = subscribe_and_join(socket2, "killmails:lobby", %{})
+    {:ok, socket2} = connect(WandererKills.Api.Web.UserSocket, %{})
+    {:ok, _, socket2} = subscribe_and_join(socket2, KillmailChannel, "killmails:lobby", %{})
 
     # Both subscribe to same system
     ref1 = push(socket1, "subscribe_systems", %{"systems" => [30_000_142]})
@@ -75,7 +114,7 @@ defmodule WandererKills.Integration.WebSocketStreamingTest do
 
     Phoenix.PubSub.broadcast(
       WandererKills.PubSub,
-      "kills:system:30_000_142",
+      "zkb:system:30000142",
       {:new_kill, killmail_data}
     )
 
@@ -99,7 +138,7 @@ defmodule WandererKills.Integration.WebSocketStreamingTest do
     # Broadcast a kill
     Phoenix.PubSub.broadcast(
       WandererKills.PubSub,
-      "kills:system:30_000_142",
+      "zkb:system:30000142",
       {:new_kill, %{"killmail_id" => 777_777}}
     )
 

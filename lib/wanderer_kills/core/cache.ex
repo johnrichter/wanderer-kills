@@ -138,9 +138,12 @@ defmodule WandererKills.Core.Cache do
   @doc """
   Convenience function for storing ESI character data.
   """
-  @spec put_character(integer(), map()) :: {:ok, boolean()} | error()
+  @spec put_character(integer(), map()) :: :ok | error()
   def put_character(character_id, character_data) when is_integer(character_id) do
-    put(:esi_data, "character:#{character_id}", character_data)
+    case put(:esi_data, "character:#{character_id}", character_data) do
+      {:ok, _} -> :ok
+      error -> error
+    end
   end
 
   @doc """
@@ -156,7 +159,10 @@ defmodule WandererKills.Core.Cache do
   """
   @spec put_corporation(integer(), map()) :: {:ok, boolean()} | error()
   def put_corporation(corp_id, corp_data) when is_integer(corp_id) do
-    put(:esi_data, "corporation:#{corp_id}", corp_data)
+    case put(:esi_data, "corporation:#{corp_id}", corp_data) do
+      {:ok, _} -> :ok
+      error -> error
+    end
   end
 
   @doc """
@@ -172,7 +178,10 @@ defmodule WandererKills.Core.Cache do
   """
   @spec put_alliance(integer(), map()) :: {:ok, boolean()} | error()
   def put_alliance(alliance_id, alliance_data) when is_integer(alliance_id) do
-    put(:esi_data, "alliance:#{alliance_id}", alliance_data)
+    case put(:esi_data, "alliance:#{alliance_id}", alliance_data) do
+      {:ok, _} -> :ok
+      error -> error
+    end
   end
 
   @doc """
@@ -227,6 +236,11 @@ defmodule WandererKills.Core.Cache do
 
           {:error, reason} ->
             {:error, reason}
+
+          value ->
+            # Handle functions that return raw values instead of tuples
+            put(namespace, id, value)
+            {:ok, value}
         end
 
       {:error, reason} ->
@@ -377,27 +391,57 @@ defmodule WandererKills.Core.Cache do
   """
   def list_system_killmails(system_id) do
     case get(:systems, "killmails:#{system_id}") do
-      {:ok, killmails} -> killmails
-      {:error, _} -> []
+      {:ok, killmails} when is_list(killmails) -> {:ok, killmails}
+      # Handle corrupted data
+      {:ok, _invalid_data} -> {:ok, []}
+      {:error, %Error{type: :not_found}} -> {:ok, []}
+      {:error, _} = error -> error
     end
   end
 
   @doc """
   Mark system as fetched (legacy compatibility).
   """
-  def mark_system_fetched(system_id, timestamp \\ :os.system_time(:millisecond)) do
-    put(:systems, "fetched:#{system_id}", timestamp)
+  def mark_system_fetched(system_id, timestamp \\ DateTime.utc_now()) do
+    case timestamp do
+      ts when is_integer(ts) ->
+        # Legacy support: store integer timestamps under "fetched:" key
+        put(:systems, "fetched:#{system_id}", ts)
+
+      %DateTime{} = dt ->
+        # New behavior: store DateTime under "last_fetch:" key
+        put(:systems, "last_fetch:#{system_id}", dt)
+
+      _ ->
+        # Default: convert to DateTime and use new key
+        dt = DateTime.utc_now()
+        put(:systems, "last_fetch:#{system_id}", dt)
+    end
   end
 
   @doc """
   Check if system was fetched recently.
   """
-  def system_fetched_recently?(system_id, threshold_minutes \\ 5) do
-    case get(:systems, "fetched:#{system_id}") do
-      {:ok, timestamp} when is_integer(timestamp) ->
-        threshold_ms = threshold_minutes * 60 * 1000
-        current_time = :os.system_time(:millisecond)
-        current_time - timestamp < threshold_ms
+  def system_fetched_recently?(system_id, threshold_seconds \\ 3600) do
+    # Check new key format first
+    case get(:systems, "last_fetch:#{system_id}") do
+      {:ok, %DateTime{} = timestamp} ->
+        # Calculate time difference in seconds
+        diff = DateTime.diff(DateTime.utc_now(), timestamp)
+        diff < threshold_seconds
+
+      {:error, %Error{type: :not_found}} ->
+        # Check legacy key format
+        case get(:systems, "fetched:#{system_id}") do
+          {:ok, timestamp} when is_integer(timestamp) ->
+            # Handle legacy millisecond timestamps
+            threshold_ms = threshold_seconds * 1000
+            current_time = :os.system_time(:millisecond)
+            current_time - timestamp < threshold_ms
+
+          _ ->
+            false
+        end
 
       _ ->
         false
@@ -427,7 +471,12 @@ defmodule WandererKills.Core.Cache do
   Add system killmail (legacy compatibility).
   """
   def add_system_killmail(system_id, killmail_id) do
-    current_killmails = list_system_killmails(system_id)
+    current_killmails =
+      case list_system_killmails(system_id) do
+        {:ok, killmails} when is_list(killmails) -> killmails
+        _ -> []
+      end
+
     updated_killmails = [killmail_id | current_killmails] |> Enum.uniq()
     put(:systems, "killmails:#{system_id}", updated_killmails)
   end

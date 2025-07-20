@@ -1,7 +1,6 @@
 defmodule WandererKillsWeb.Plugs.DebugOnlyTest do
   use WandererKills.UnifiedTestCase, type: :conn
 
-  import Plug.Conn
   import Phoenix.ConnTest
 
   alias WandererKillsWeb.Plugs.DebugOnly

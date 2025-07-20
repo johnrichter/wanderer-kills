@@ -142,6 +142,10 @@ defmodule WandererKills.UnifiedTestCase do
       :conn ->
         Map.put(base_context, :conn, Phoenix.ConnTest.build_conn())
 
+      :channel ->
+        # Channel tests get socket setup in their specific test files
+        base_context
+
       :integration ->
         Map.merge(base_context, %{
           killmail_data: TestFactory.build_killmail(TestFactory.random_killmail_id()),

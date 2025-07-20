@@ -1,11 +1,10 @@
 defmodule WandererKillsWeb.SubscriptionControllerTest do
   use WandererKills.UnifiedTestCase, async: false, type: :conn
 
-  import Plug.Conn
   import Phoenix.ConnTest
 
-  alias WandererKills.Subs.SubscriptionManager
-  alias WandererKills.Subs.Subscriptions.{CharacterIndex, SystemIndex}
+  alias WandererKills.Api.Subs.SubscriptionManager
+  alias WandererKills.Api.Subs.Subscriptions.{CharacterIndex, SystemIndex}
 
   setup_all do
     # Clear caches and indexes once for all tests (expensive operations)

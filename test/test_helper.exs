@@ -9,7 +9,10 @@ if Code.ensure_loaded?(Mox) do
   Application.ensure_all_started(:mox)
 
   Mox.defmock(WandererKills.Ingest.Http.Client.Mock,
-    for: WandererKills.Ingest.Http.ClientBehaviour
+    for: [
+      WandererKills.Core.Http.Behaviour,
+      WandererKills.Ingest.Http.ClientBehaviour
+    ]
   )
 
   Mox.defmock(WandererKills.Ingest.Killmails.ZkbClient.Mock,
@@ -65,8 +68,12 @@ defmodule WandererKills.TestSetup do
     Process.put(:test_unique_id, unique_id)
 
     # Clear any existing processes and caches
-    if Code.ensure_compiled(WandererKills.TestHelpers) == {:module, WandererKills.TestHelpers} do
+    try do
       WandererKills.TestHelpers.clear_all_caches()
+    rescue
+      UndefinedFunctionError -> :ok
+    catch
+      :error, :undef -> :ok
     end
 
     %{test_id: unique_id}
@@ -89,14 +96,23 @@ defmodule WandererKills.TestSetup do
     Process.put(:test_unique_id, unique_id)
 
     # Clear caches on setup
-    if Code.ensure_compiled(WandererKills.TestHelpers) == {:module, WandererKills.TestHelpers} do
+    try do
       WandererKills.TestHelpers.clear_all_caches()
+    rescue
+      UndefinedFunctionError -> :ok
+    catch
+      :error, :undef -> :ok
     end
 
     # Setup mocks if not disabled
-    if !context[:no_mocks] &&
-         Code.ensure_compiled(WandererKills.TestHelpers) == {:module, WandererKills.TestHelpers} do
-      WandererKills.TestHelpers.setup_mocks()
+    if !context[:no_mocks] do
+      try do
+        WandererKills.TestHelpers.setup_mocks()
+      rescue
+        UndefinedFunctionError -> :ok
+      catch
+        :error, :undef -> :ok
+      end
     end
 
     # Clear subscription indexes if needed
@@ -140,13 +156,21 @@ defmodule WandererKills.TestSetup do
     Process.put(:test_unique_id, unique_id)
 
     # Full cleanup and setup
-    if Code.ensure_compiled(WandererKills.TestHelpers) == {:module, WandererKills.TestHelpers} do
+    try do
       WandererKills.TestHelpers.clear_all_caches()
+    rescue
+      UndefinedFunctionError -> :ok
+    catch
+      :error, :undef -> :ok
     end
 
     # Always set up mocks for integration tests
-    if Code.ensure_compiled(WandererKills.TestHelpers) == {:module, WandererKills.TestHelpers} do
+    try do
       WandererKills.TestHelpers.setup_mocks()
+    rescue
+      UndefinedFunctionError -> :ok
+    catch
+      :error, :undef -> :ok
     end
 
     # Clear indexes and subscriptions
@@ -162,15 +186,17 @@ defmodule WandererKills.TestSetup do
     # Provide common integration test context
     base_context = %{test_id: unique_id}
 
-    if Code.ensure_compiled(WandererKills.TestFactory) == {:module, WandererKills.TestFactory} do
+    try do
       Map.merge(base_context, %{
         killmail_data:
           WandererKills.TestFactory.build_killmail(WandererKills.TestFactory.random_killmail_id()),
         system_id: WandererKills.TestFactory.random_system_id(),
         character_id: WandererKills.TestFactory.random_character_id()
       })
-    else
-      base_context
+    rescue
+      UndefinedFunctionError -> base_context
+    catch
+      :error, :undef -> base_context
     end
   end
 end

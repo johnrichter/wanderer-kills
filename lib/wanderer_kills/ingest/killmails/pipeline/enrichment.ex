@@ -82,24 +82,16 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Enrichment do
 
     duration = System.monotonic_time(:millisecond) - start_time
 
-    case result do
-      {:ok, enriched} ->
-        Logger.debug("Enrichment completed successfully",
-          killmail_id: killmail_id,
-          duration_ms: duration
-        )
+    # Since all enrichment functions return {:ok, _} even on failure,
+    # we can directly pattern match
+    {:ok, enriched} = result
 
-        {:ok, enriched}
+    Logger.debug("Enrichment completed successfully",
+      killmail_id: killmail_id,
+      duration_ms: duration
+    )
 
-      {:error, reason} = error ->
-        Logger.error("Enrichment failed",
-          killmail_id: killmail_id,
-          duration_ms: duration,
-          error: reason
-        )
-
-        error
-    end
+    {:ok, enriched}
   end
 
   # ============================================================================
@@ -128,8 +120,6 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Enrichment do
       {:ok, killmail}
   end
 
-  defp enrich_victim({:error, _} = error), do: error
-
   # Step 2: Enrich attackers data
   defp enrich_attackers({:ok, killmail}) do
     attackers = killmail["attackers"] || []
@@ -153,8 +143,6 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Enrichment do
       {:ok, killmail}
   end
 
-  defp enrich_attackers({:error, _} = error), do: error
-
   # Step 3: Enrich ship information
   defp enrich_ship_information({:ok, killmail}) do
     enriched =
@@ -172,15 +160,11 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Enrichment do
     {:ok, enriched}
   end
 
-  defp enrich_ship_information({:error, _} = error), do: error
-
   # Step 4: Enrich system information  
   defp enrich_system_information({:ok, killmail}) do
     {:ok, enriched} = Transformations.enrich_with_system_name(killmail)
     {:ok, enriched}
   end
-
-  defp enrich_system_information({:error, _} = error), do: error
 
   # Step 5: Finalize enrichment
   defp finalize_enrichment({:ok, killmail}) do
@@ -193,8 +177,6 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Enrichment do
 
     {:ok, finalized}
   end
-
-  defp finalize_enrichment({:error, _} = error), do: error
 
   # ============================================================================
   # Character/Corporation/Alliance Enrichment

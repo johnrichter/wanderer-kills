@@ -12,6 +12,12 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamerTest do
     # Set up mox for cross-process calls
     set_mox_global()
 
+    # Ensure TaskSupervisor is started
+    case Process.whereis(WandererKills.TaskSupervisor) do
+      nil -> start_supervised!({Task.Supervisor, name: WandererKills.TaskSupervisor})
+      _pid -> :ok
+    end
+
     # Mock configuration for testing
     test_config = %{
       enabled: true,

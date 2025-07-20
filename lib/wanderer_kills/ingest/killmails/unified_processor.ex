@@ -177,19 +177,8 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
   # Stage 2: Enrichment (optional)
   defp maybe_enrich_killmail(killmail, opts) do
     if Keyword.get(opts, :enrich, true) do
-      case Enrichment.enrich_killmail(killmail) do
-        {:ok, enriched} ->
-          {:ok, enriched}
-
-        {:error, reason} ->
-          # Enrichment failure shouldn't fail the entire pipeline
-          Logger.warning("Enrichment failed, continuing with unenriched data",
-            killmail_id: killmail["killmail_id"],
-            error: reason
-          )
-
-          {:ok, killmail}
-      end
+      # Enrichment always returns {:ok, _} now
+      Enrichment.enrich_killmail(killmail)
     else
       {:ok, killmail}
     end

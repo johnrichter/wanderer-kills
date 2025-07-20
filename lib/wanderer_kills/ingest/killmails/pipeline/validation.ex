@@ -226,7 +226,11 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
       validate_attackers(killmail["attackers"])
     ]
 
-    case Enum.find(validations, &(elem(&1, 0) == :error)) do
+    case Enum.find(validations, fn
+           {:error, _} -> true
+           :ok -> false
+           _ -> false
+         end) do
       nil -> :ok
       {:error, reason} -> {:error, reason}
     end

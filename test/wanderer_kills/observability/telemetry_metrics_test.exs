@@ -4,6 +4,16 @@ defmodule WandererKills.Core.Observability.TelemetryMetricsTest do
   alias WandererKills.Core.Observability.TelemetryMetrics
 
   setup do
+    # Start the telemetry metrics system if not already started
+    case Process.whereis(WandererKills.Core.Observability.Telemetry) do
+      nil ->
+        {:ok, _pid} = TelemetryMetrics.start_link()
+
+      _pid ->
+        # Already started, just attach handlers
+        TelemetryMetrics.attach_task_handlers()
+    end
+
     # Ensure clean state
     TelemetryMetrics.reset_metrics()
     :ok
@@ -18,6 +28,9 @@ defmodule WandererKills.Core.Observability.TelemetryMetricsTest do
         %{task_name: "test_task"}
       )
 
+      # Give time for async cast to process
+      Process.sleep(10)
+
       metrics = TelemetryMetrics.get_metrics()
       assert metrics[:tasks_started] == 1
     end
@@ -30,6 +43,9 @@ defmodule WandererKills.Core.Observability.TelemetryMetricsTest do
         %{task_name: "test_task"}
       )
 
+      # Give time for async cast to process
+      Process.sleep(10)
+
       metrics = TelemetryMetrics.get_metrics()
       assert metrics[:tasks_completed] == 1
     end
@@ -41,6 +57,9 @@ defmodule WandererKills.Core.Observability.TelemetryMetricsTest do
         %{duration: 1000},
         %{task_name: "test_task", error: "Test error"}
       )
+
+      # Give time for async cast to process
+      Process.sleep(10)
 
       metrics = TelemetryMetrics.get_metrics()
       assert metrics[:tasks_failed] == 1
@@ -63,6 +82,9 @@ defmodule WandererKills.Core.Observability.TelemetryMetricsTest do
         %{task_name: "subscription_preload"}
       )
 
+      # Give time for async cast to process
+      Process.sleep(10)
+
       metrics = TelemetryMetrics.get_metrics()
       assert metrics[:preload_tasks_started] == 1
       assert metrics[:preload_tasks_completed] == 1
@@ -82,6 +104,9 @@ defmodule WandererKills.Core.Observability.TelemetryMetricsTest do
         %{duration: 1000},
         %{task_name: "subscription_preload", error: "Test error"}
       )
+
+      # Give time for async cast to process
+      Process.sleep(10)
 
       metrics = TelemetryMetrics.get_metrics()
       assert metrics[:preload_tasks_started] == 1
@@ -104,6 +129,9 @@ defmodule WandererKills.Core.Observability.TelemetryMetricsTest do
         %{task_name: "webhook_notification"}
       )
 
+      # Give time for async cast to process
+      Process.sleep(10)
+
       metrics = TelemetryMetrics.get_metrics()
       assert metrics[:webhook_tasks_started] == 1
       assert metrics[:webhook_tasks_completed] == 1
@@ -123,6 +151,9 @@ defmodule WandererKills.Core.Observability.TelemetryMetricsTest do
         %{duration: 1000},
         %{task_name: "send_webhook_notifications", error: "Test error"}
       )
+
+      # Give time for async cast to process
+      Process.sleep(10)
 
       metrics = TelemetryMetrics.get_metrics()
       assert metrics[:webhook_tasks_failed] == 1
@@ -144,6 +175,9 @@ defmodule WandererKills.Core.Observability.TelemetryMetricsTest do
         %{task_name: "test"}
       )
 
+      # Give time for async cast to process
+      Process.sleep(10)
+
       metrics = TelemetryMetrics.get_metrics()
       assert is_map(metrics)
       assert Map.has_key?(metrics, :tasks_started)
@@ -160,11 +194,17 @@ defmodule WandererKills.Core.Observability.TelemetryMetricsTest do
         %{task_name: "test"}
       )
 
+      # Give time for async cast to process
+      Process.sleep(10)
+
       metrics = TelemetryMetrics.get_metrics()
       assert metrics[:tasks_started] == 1
 
       # Reset
       TelemetryMetrics.reset_metrics()
+
+      # Give time for async cast to process
+      Process.sleep(10)
 
       # Check all counters are back to 0
       metrics = TelemetryMetrics.get_metrics()

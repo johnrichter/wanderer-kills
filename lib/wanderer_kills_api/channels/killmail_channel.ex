@@ -454,6 +454,13 @@ defmodule WandererKills.Api.Channels.KillmailChannel do
     {:noreply, socket}
   end
 
+  # Handle new killmail broadcasts
+  def handle_info({:new_kill, killmail_data}, socket) do
+    # Forward the killmail to the client
+    push(socket, "new_kill", killmail_data)
+    {:noreply, socket}
+  end
+
   # Handle any unmatched PubSub messages
   def handle_info(message, socket) do
     Logger.debug("[DEBUG] Unhandled PubSub message",

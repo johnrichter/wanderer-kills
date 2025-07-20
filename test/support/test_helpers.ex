@@ -78,6 +78,9 @@ defmodule WandererKills.TestHelpers do
     ]
 
     Enum.each(tables, &clear_ets_table/1)
+
+    # Also clear subscription-specific tables
+    clear_subscription_ets_tables()
   end
 
   defp clear_ets_table(table_name) do
@@ -131,17 +134,55 @@ defmodule WandererKills.TestHelpers do
   Sets up common mocks for testing.
   """
   def setup_mocks do
-    # HTTP client mocks - simple default implementations
+    # Set mocks to global mode to allow calls from any process
+    Mox.set_mox_global()
+
+    # HTTP client mocks - Core.Http.Behaviour implementations
     Mox.stub(WandererKills.Ingest.Http.Client.Mock, :get, fn _url, _headers, _opts ->
-      {:ok, %{"data" => "mock_response"}}
+      {:ok, %{status: 200, body: Jason.encode!(%{"data" => "mock_response"})}}
     end)
 
-    Mox.stub(WandererKills.Ingest.Http.Client.Mock, :get_with_rate_limit, fn _url, _opts ->
-      {:ok, %{"data" => "mock_response"}}
+    Mox.stub(WandererKills.Ingest.Http.Client.Mock, :get_with_rate_limit, fn url, _opts ->
+      # Log the call for debugging if needed
+      # IO.inspect({:mock_http_call, url}, label: "HTTP Mock")
+
+      cond do
+        String.contains?(url, "characterID") ->
+          # Return empty list for character killmails
+          {:ok, %{status: 200, body: Jason.encode!([])}}
+
+        String.contains?(url, "systemID") ->
+          # Return empty list for system killmails
+          {:ok, %{status: 200, body: Jason.encode!([])}}
+
+        String.contains?(url, "zkb.test.local") ->
+          # Handle test-specific URLs
+          {:ok, %{status: 200, body: Jason.encode!([])}}
+
+        true ->
+          {:ok, %{status: 200, body: Jason.encode!(%{"data" => "mock_response"})}}
+      end
     end)
 
     Mox.stub(WandererKills.Ingest.Http.Client.Mock, :post, fn _url, _body, _opts ->
-      {:ok, %{"data" => "mock_response"}}
+      {:ok, %{status: 200, body: Jason.encode!(%{"data" => "mock_response"})}}
+    end)
+
+    # HTTP client mocks - Ingest.Http.ClientBehaviour implementations
+    Mox.stub(WandererKills.Ingest.Http.Client.Mock, :build_zkb_request_opts, fn opts ->
+      Keyword.merge([timeout: 30_000, recv_timeout: 30_000], opts)
+    end)
+
+    Mox.stub(WandererKills.Ingest.Http.Client.Mock, :build_esi_request_opts, fn opts ->
+      Keyword.merge([timeout: 10_000, recv_timeout: 10_000], opts)
+    end)
+
+    Mox.stub(WandererKills.Ingest.Http.Client.Mock, :build_zkb_params, fn params ->
+      params
+    end)
+
+    Mox.stub(WandererKills.Ingest.Http.Client.Mock, :build_esi_params, fn params ->
+      params
     end)
 
     # ESI client mocks - simple default implementations
@@ -149,8 +190,86 @@ defmodule WandererKills.TestHelpers do
       {:ok, %{"name" => "Test Character"}}
     end)
 
-    Mox.stub(EsiClientMock, :get_ship_type, fn _ship_type_id ->
+    Mox.stub(EsiClientMock, :get_type, fn _type_id ->
       {:ok, %{"name" => "Test Ship", "group_id" => 25}}
+    end)
+
+    # Batch operations
+    Mox.stub(EsiClientMock, :get_character_batch, fn character_ids ->
+      Enum.map(character_ids, fn id ->
+        {:ok, %{"character_id" => id, "name" => "Test Character #{id}"}}
+      end)
+    end)
+
+    Mox.stub(EsiClientMock, :get_corporation, fn _corp_id ->
+      {:ok, %{"name" => "Test Corporation"}}
+    end)
+
+    Mox.stub(EsiClientMock, :get_corporation_batch, fn corp_ids ->
+      Enum.map(corp_ids, fn id ->
+        {:ok, %{"corporation_id" => id, "name" => "Test Corporation #{id}"}}
+      end)
+    end)
+
+    Mox.stub(EsiClientMock, :get_alliance, fn _alliance_id ->
+      {:ok, %{"name" => "Test Alliance"}}
+    end)
+
+    Mox.stub(EsiClientMock, :get_alliance_batch, fn alliance_ids ->
+      Enum.map(alliance_ids, fn id ->
+        {:ok, %{"alliance_id" => id, "name" => "Test Alliance #{id}"}}
+      end)
+    end)
+
+    Mox.stub(EsiClientMock, :get_type_batch, fn type_ids ->
+      Enum.map(type_ids, fn id ->
+        {:ok, %{"type_id" => id, "name" => "Test Type #{id}", "group_id" => 25}}
+      end)
+    end)
+
+    Mox.stub(EsiClientMock, :get_group, fn _group_id ->
+      {:ok, %{"name" => "Test Group"}}
+    end)
+
+    Mox.stub(EsiClientMock, :get_group_batch, fn group_ids ->
+      Enum.map(group_ids, fn id ->
+        {:ok, %{"group_id" => id, "name" => "Test Group #{id}"}}
+      end)
+    end)
+
+    Mox.stub(EsiClientMock, :get_system, fn _system_id ->
+      {:ok, %{"name" => "Test System"}}
+    end)
+
+    # ZkbClient mocks
+    Mox.stub(WandererKills.Ingest.Killmails.ZkbClient.Mock, :fetch_history, fn _date ->
+      {:ok, %{"history" => []}}
+    end)
+
+    Mox.stub(
+      WandererKills.Ingest.Killmails.ZkbClient.Mock,
+      :fetch_system_killmails,
+      fn _system_id ->
+        {:ok, []}
+      end
+    )
+
+    Mox.stub(
+      WandererKills.Ingest.Killmails.ZkbClient.Mock,
+      :fetch_system_killmails,
+      fn _system_id, _opts ->
+        {:ok, []}
+      end
+    )
+
+    Mox.stub(EsiClientMock, :get_system_batch, fn system_ids ->
+      Enum.map(system_ids, fn id ->
+        {:ok, %{"system_id" => id, "name" => "Test System #{id}"}}
+      end)
+    end)
+
+    Mox.stub(EsiClientMock, :fetch, fn _args ->
+      {:ok, %{"data" => "mock ESI response"}}
     end)
 
     :ok
@@ -161,6 +280,31 @@ defmodule WandererKills.TestHelpers do
   """
   def expect_mock(mock_module, function_name, return_value) do
     Mox.expect(mock_module, function_name, fn _ -> return_value end)
+  end
+
+  @doc """
+  Clear ETS tables and ensure they exist for tests.
+  """
+  def clear_subscription_ets_tables do
+    # List of subscription-specific ETS tables to clear/create
+    tables = [:character_subscription_index, :system_subscription_index, :sse_connections]
+
+    Enum.each(tables, fn table ->
+      case :ets.info(table) do
+        :undefined ->
+          # Create the table if it doesn't exist (for controller tests)
+          if table == :sse_connections do
+            :ets.new(table, [:set, :public, :named_table])
+          end
+
+          :ok
+
+        _ ->
+          :ets.delete_all_objects(table)
+      end
+    end)
+
+    :ok
   end
 
   def expect_mock(mock_module, function_name, arity, return_value) do

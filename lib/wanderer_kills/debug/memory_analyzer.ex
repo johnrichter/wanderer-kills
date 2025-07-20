@@ -293,12 +293,20 @@ defmodule WandererKills.Debug.MemoryAnalyzer do
 
     current_total = current.system.total_mb
 
+    baseline_total = current_total + total_baseline_overhead
+
+    percentage =
+      if baseline_total > 0 do
+        Float.round(total_baseline_overhead / baseline_total * 100.0, 2)
+      else
+        0.0
+      end
+
     %{
-      estimated_baseline_mb: current_total + total_baseline_overhead,
+      estimated_baseline_mb: baseline_total,
       current_mb: current_total,
       saved_mb: total_baseline_overhead,
-      percentage_saved:
-        Float.round(total_baseline_overhead / (current_total + total_baseline_overhead) * 100, 2)
+      percentage_saved: percentage
     }
   end
 
@@ -371,9 +379,11 @@ defmodule WandererKills.Debug.MemoryAnalyzer do
   end
 
   defp calculate_category_memory(processes) do
-    processes
-    |> Enum.reduce(0, fn proc, acc -> acc + proc.memory_mb end)
-    |> Float.round(2)
+    total =
+      processes
+      |> Enum.reduce(0, fn proc, acc -> acc + proc.memory_mb end)
+
+    Float.round(total * 1.0, 2)
   end
 
   defp check_ets_efficiency(tables) do
@@ -399,7 +409,7 @@ defmodule WandererKills.Debug.MemoryAnalyzer do
     with true <- table[:size] && table[:memory_mb] && table[:size] > 0,
          bytes_per_entry <- table[:memory_mb] * 1024 * 1024 / table[:size],
          true <- bytes_per_entry > 1024 do
-      "Table #{table.name} has high memory per entry (#{Float.round(bytes_per_entry, 0)} bytes)"
+      "Table #{table.name} has high memory per entry (#{round(bytes_per_entry)} bytes)"
     else
       _ -> nil
     end
@@ -446,7 +456,7 @@ defmodule WandererKills.Debug.MemoryAnalyzer do
 
         if bytes_per_char > 100 do
           improvements ++
-            ["Character index using #{Float.round(bytes_per_char, 0)} bytes per entry"]
+            ["Character index using #{round(bytes_per_char)} bytes per entry"]
         else
           improvements
         end
@@ -461,7 +471,7 @@ defmodule WandererKills.Debug.MemoryAnalyzer do
           sub_data.system_index[:memory_mb] * 1024 * 1024 / sub_data.system_index[:entries]
 
         if bytes_per_sys > 100 do
-          improvements ++ ["System index using #{Float.round(bytes_per_sys, 0)} bytes per entry"]
+          improvements ++ ["System index using #{round(bytes_per_sys)} bytes per entry"]
         else
           improvements
         end
@@ -532,7 +542,7 @@ defmodule WandererKills.Debug.MemoryAnalyzer do
         acc + (t[:memory_mb] || 0)
       end)
 
-    IO.puts("Total ETS Memory: #{Float.round(total_ets_mb, 2)} MB")
+    IO.puts("Total ETS Memory: #{Float.round(total_ets_mb * 1.0, 2)} MB")
     IO.puts("\nTable Details:")
 
     Enum.each(existing_tables, fn table ->
@@ -573,7 +583,7 @@ defmodule WandererKills.Debug.MemoryAnalyzer do
 
   defp print_subscription_summary(subs) do
     IO.puts("\n## Subscription Index Memory")
-    IO.puts("Total Subscription Memory: #{Float.round(subs.total_memory_mb, 2)} MB")
+    IO.puts("Total Subscription Memory: #{Float.round(subs.total_memory_mb * 1.0, 2)} MB")
 
     if subs.character_index[:exists] do
       IO.puts(
@@ -601,7 +611,8 @@ defmodule WandererKills.Debug.MemoryAnalyzer do
   end
 
   defp bytes_to_mb(bytes) when is_number(bytes) do
-    Float.round(bytes / 1024 / 1024, 2)
+    mb = bytes / 1024 / 1024
+    Float.round(mb * 1.0, 2)
   end
 
   defp bytes_to_mb(_), do: 0.0

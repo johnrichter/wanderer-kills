@@ -339,10 +339,11 @@ mix check
 
 ## Resources
 
-- **Architecture**: See CLAUDE.md for detailed architecture
-- **Sprint Summaries**: SPRINT_[1-6]_SUMMARY.md for simplification details
-- **Migration Guide**: MIGRATION_GUIDE.md for updating existing code
-- **Performance Tests**: `test/performance/` for benchmarks
+- **Detailed Architecture**: See [CLAUDE.md](CLAUDE.md) for comprehensive architecture documentation
+- **API Documentation**: See [docs/API_AND_INTEGRATION_GUIDE.md](docs/API_AND_INTEGRATION_GUIDE.md)
+- **Performance Guide**: See [docs/PERFORMANCE.md](docs/PERFORMANCE.md) for validated metrics
+- **Client Integration**: See [docs/ELIXIR_CLIENT_GUIDE.md](docs/ELIXIR_CLIENT_GUIDE.md)
+- **Docker Setup**: See [DOCKER.md](DOCKER.md) for container configuration
 
 ## Getting Help
 

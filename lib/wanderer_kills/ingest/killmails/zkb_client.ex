@@ -34,6 +34,11 @@ defmodule WandererKills.Ingest.Killmails.ZkbClientBehaviour do
   Date should be in YYYYMMDD format.
   """
   @callback fetch_history(String.t()) :: {:ok, map()} | {:error, term()}
+
+  @doc """
+  Gets killmails for a character from zKillboard.
+  """
+  @callback get_character_killmails(integer()) :: {:ok, [map()]} | {:error, term()}
 end
 
 defmodule WandererKills.Ingest.Killmails.ZkbClient do

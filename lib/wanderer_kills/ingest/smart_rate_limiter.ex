@@ -15,6 +15,7 @@ defmodule WandererKills.Ingest.SmartRateLimiter do
   require Logger
 
   alias WandererKills.Core.Support.Error
+  alias WandererKills.Ingest.Killmails.ZkbClient
 
   # Request priorities (lower number = higher priority)
   @priorities %{
@@ -248,6 +249,17 @@ defmodule WandererKills.Ingest.SmartRateLimiter do
   end
 
   @impl true
+  def handle_call({:request, request, _coalesce}, _from, %{mode: :simple} = state) do
+    # In simple mode, immediately execute the request without queueing
+    case ZkbClient.fetch_system_killmails(request.params.system_id, request.params.opts) do
+      {:ok, kills} ->
+        {:reply, {:ok, kills}, state}
+
+      {:error, reason} ->
+        {:reply, {:error, reason}, state}
+    end
+  end
+
   def handle_call({:consume_token, service}, _from, %{mode: :simple} = state) do
     handle_simple_token_consumption(service, state)
   end
