@@ -400,11 +400,15 @@ defmodule WandererKills.Core.Observability.Metrics do
   """
   @spec record_success(service(), atom()) :: :ok
   def record_success(service, operation) do
-    {:ok, success_name} = build_metric_name(service, operation, "success")
-    increment_counter(success_name)
+    case build_metric_name(service, operation, "success") do
+      {:ok, success_name} -> increment_counter(success_name)
+      {:error, reason} -> Logger.warning("Failed to build success metric name", reason: reason)
+    end
 
-    {:ok, total_name} = build_metric_name(service, operation, "total")
-    increment_counter(total_name)
+    case build_metric_name(service, operation, "total") do
+      {:ok, total_name} -> increment_counter(total_name)
+      {:error, reason} -> Logger.warning("Failed to build total metric name", reason: reason)
+    end
   end
 
   @doc """
@@ -412,14 +416,29 @@ defmodule WandererKills.Core.Observability.Metrics do
   """
   @spec record_failure(service(), atom(), atom()) :: :ok
   def record_failure(service, operation, reason) do
-    {:ok, failure_name} = build_metric_name(service, operation, "failure")
-    increment_counter(failure_name)
+    case build_metric_name(service, operation, "failure") do
+      {:ok, failure_name} ->
+        increment_counter(failure_name)
 
-    {:ok, failure_reason_name} = build_metric_name(service, operation, "failure.#{reason}")
-    increment_counter(failure_reason_name)
+      {:error, error_reason} ->
+        Logger.warning("Failed to build failure metric name", reason: error_reason)
+    end
 
-    {:ok, total_name} = build_metric_name(service, operation, "total")
-    increment_counter(total_name)
+    case build_metric_name(service, operation, "failure.#{reason}") do
+      {:ok, failure_reason_name} ->
+        increment_counter(failure_reason_name)
+
+      {:error, error_reason} ->
+        Logger.warning("Failed to build failure reason metric name", reason: error_reason)
+    end
+
+    case build_metric_name(service, operation, "total") do
+      {:ok, total_name} ->
+        increment_counter(total_name)
+
+      {:error, error_reason} ->
+        Logger.warning("Failed to build total metric name", reason: error_reason)
+    end
   end
 
   @doc """
@@ -427,15 +446,21 @@ defmodule WandererKills.Core.Observability.Metrics do
   """
   @spec record_duration(service(), atom(), number()) :: :ok
   def record_duration(service, operation, duration_ms) do
-    {:ok, duration_name} = build_metric_name(service, operation, "duration_ms")
-    record_histogram(duration_name, duration_ms)
+    case build_metric_name(service, operation, "duration_ms") do
+      {:ok, duration_name} -> record_histogram(duration_name, duration_ms)
+      {:error, reason} -> Logger.warning("Failed to build duration metric name", reason: reason)
+    end
   end
 
   # Helper function to safely build metric names
   defp build_metric_name(service, operation, suffix)
        when is_atom(service) and is_atom(operation) do
     metric_string = "#{service}_#{operation}_#{suffix}"
-    {:ok, safe_metric_atom(metric_string)}
+
+    case safe_metric_atom(metric_string) do
+      :invalid_metric -> {:error, :invalid_metric_name}
+      atom_name -> {:ok, atom_name}
+    end
   end
 
   # Function count_by_prefix/3 removed - was only used by emit_aggregated_metrics/1
@@ -1235,8 +1260,10 @@ defmodule WandererKills.Core.Observability.Metrics do
   end
 
   defp reconcile_websocket_connection_stats(state) do
+    # TODO: Implement reconciliation of WebSocket connection stats
+    # This should check actual WebSocket connections against stored metrics
+    # and update counters to reflect real connection state
     # For now, just return the state as-is
-    # In a full implementation, this would check actual WebSocket connections
     # and reconcile the counters
     state
   end
@@ -1244,17 +1271,32 @@ defmodule WandererKills.Core.Observability.Metrics do
   # Safe metric atom creation with pattern validation to prevent atom table exhaustion
   defp safe_metric_atom(string) when is_binary(string) do
     if valid_metric_name?(string) do
-      try do
-        String.to_existing_atom(string)
-      rescue
-        ArgumentError ->
-          # Only create the atom if it matches our allowed patterns
-          # credo:disable-for-next-line Credo.Check.Warning.UnsafeToAtom
-          String.to_atom(string)
+      # Check if atom already exists in our registry
+      case :ets.lookup(@table_name, {:metric_atom, string}) do
+        [{_, atom}] ->
+          atom
+
+        [] ->
+          try do
+            atom = String.to_existing_atom(string)
+            # Store in registry for future use
+            :ets.insert(@table_name, {{:metric_atom, string}, atom})
+            atom
+          rescue
+            ArgumentError ->
+              # Only create new atoms for valid patterns, and store in registry
+              if valid_metric_name?(string) do
+                # credo:disable-for-next-line Credo.Check.Warning.UnsafeToAtom
+                atom = String.to_atom(string)
+                :ets.insert(@table_name, {{:metric_atom, string}, atom})
+                atom
+              else
+                :invalid_metric
+              end
+          end
       end
     else
       Logger.warning("Invalid metric name attempted", metric: string)
-      # Return a safe fallback atom
       :invalid_metric
     end
   end

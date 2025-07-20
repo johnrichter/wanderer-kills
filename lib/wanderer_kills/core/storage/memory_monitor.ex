@@ -178,18 +178,18 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
   defp calculate_memory_stats do
     # Get table-specific memory
     tables = [
-      {:killmails, :ets.info(:killmails, :memory) || 0},
-      {:system_killmails, :ets.info(:system_killmails, :memory) || 0},
-      {:system_kill_counts, :ets.info(:system_kill_counts, :memory) || 0},
-      {:system_fetch_timestamps, :ets.info(:system_fetch_timestamps, :memory) || 0},
-      {:killmail_events, :ets.info(:killmail_events, :memory) || 0},
-      {:client_offsets, :ets.info(:client_offsets, :memory) || 0}
+      {:killmails, safe_ets_memory(:killmails)},
+      {:system_killmails, safe_ets_memory(:system_killmails)},
+      {:system_kill_counts, safe_ets_memory(:system_kill_counts)},
+      {:system_fetch_timestamps, safe_ets_memory(:system_fetch_timestamps)},
+      {:killmail_events, safe_ets_memory(:killmail_events)},
+      {:client_offsets, safe_ets_memory(:client_offsets)}
     ]
 
-    total_ets_memory = Enum.reduce(tables, 0, fn {_name, memory}, acc -> acc + (memory || 0) end)
+    total_ets_memory = Enum.reduce(tables, 0, fn {_name, memory}, acc -> acc + memory end)
 
     # Get entry counts
-    killmail_count = :ets.info(:killmails, :size) || 0
+    killmail_count = safe_ets_size(:killmails)
 
     %{
       ets_memory_mb:
@@ -201,6 +201,22 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
         end)
         |> Enum.into(%{})
     }
+  end
+
+  defp safe_ets_memory(table_name) do
+    case :ets.info(table_name, :memory) do
+      :undefined -> 0
+      nil -> 0
+      memory -> memory
+    end
+  end
+
+  defp safe_ets_size(table_name) do
+    case :ets.info(table_name, :size) do
+      :undefined -> 0
+      nil -> 0
+      size -> size
+    end
   end
 
   defp perform_standard_cleanup(state) do

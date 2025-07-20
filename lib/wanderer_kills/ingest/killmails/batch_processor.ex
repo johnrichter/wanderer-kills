@@ -38,17 +38,20 @@ defmodule WandererKills.Ingest.Killmails.BatchProcessor do
       |> extract_all_characters()
       |> MapSet.to_list()
 
-    # Find subscriptions for these characters
-    subscription_character_map = %{}
-
-    Enum.reduce(character_ids, subscription_character_map, fn character_id, acc ->
-      case CharacterIndex.find_subscriptions_for_character(character_id) do
-        [] ->
-          acc
-
-        subscription_ids ->
-          update_subscription_character_map(subscription_ids, character_id, acc)
-      end
+    # Find subscriptions for these characters concurrently
+    character_ids
+    |> Task.async_stream(
+      fn character_id ->
+        case CharacterIndex.find_subscriptions_for_character(character_id) do
+          [] -> {character_id, []}
+          subscription_ids -> {character_id, subscription_ids}
+        end
+      end,
+      max_concurrency: System.schedulers_online() * 2
+    )
+    |> Stream.filter(fn {:ok, {_character_id, subscription_ids}} -> subscription_ids != [] end)
+    |> Enum.reduce(%{}, fn {:ok, {character_id, subscription_ids}}, acc ->
+      update_subscription_character_map(subscription_ids, character_id, acc)
     end)
   end
 

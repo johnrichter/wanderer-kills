@@ -464,10 +464,6 @@ defmodule WandererKills.Core.Observability.Monitoring do
       error ->
         Logger.warning("Failed to get cache stats", error: inspect(error))
         %{}
-    catch
-      :error, reason ->
-        Logger.warning("Cache stats error", reason: inspect(reason))
-        %{}
     end
   end
 
