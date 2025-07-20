@@ -113,13 +113,19 @@ defmodule WandererKills.Core.Cache do
   @doc """
   Check if a key exists in cache.
   """
-  @spec exists?(namespace(), id()) :: boolean()
+  @spec exists?(namespace(), id()) :: {:ok, boolean()} | error()
   def exists?(namespace, id) when is_atom(namespace) do
     key = build_key(namespace, id)
 
     case cache_adapter().exists?(@cache_name, key) do
-      {:ok, exists} -> exists
-      {:error, _reason} -> false
+      {:ok, exists} ->
+        {:ok, exists}
+
+      {:error, reason} ->
+        Logger.error("Cache exists? failed", namespace: namespace, id: id, error: reason)
+
+        {:error,
+         Error.cache_error(:exists_failed, "Failed to check existence", %{reason: reason})}
     end
   end
 
@@ -156,10 +162,7 @@ defmodule WandererKills.Core.Cache do
   """
   @spec put_corporation(integer(), map()) :: {:ok, boolean()} | error()
   def put_corporation(corp_id, corp_data) when is_integer(corp_id) do
-    case put(:esi_data, "corporation:#{corp_id}", corp_data) do
-      {:ok, _} -> :ok
-      error -> error
-    end
+    put(:esi_data, "corporation:#{corp_id}", corp_data)
   end
 
   @doc """
@@ -175,10 +178,7 @@ defmodule WandererKills.Core.Cache do
   """
   @spec put_alliance(integer(), map()) :: {:ok, boolean()} | error()
   def put_alliance(alliance_id, alliance_data) when is_integer(alliance_id) do
-    case put(:esi_data, "alliance:#{alliance_id}", alliance_data) do
-      {:ok, _} -> :ok
-      error -> error
-    end
+    put(:esi_data, "alliance:#{alliance_id}", alliance_data)
   end
 
   @doc """
@@ -206,12 +206,20 @@ defmodule WandererKills.Core.Cache do
   """
   @spec get_many(namespace(), [id()]) :: %{id() => value()}
   def get_many(namespace, ids) when is_atom(namespace) and is_list(ids) do
-    # Cachex doesn't have get_many, so fetch individually
-    Enum.reduce(ids, %{}, fn id, acc ->
-      case get(namespace, id) do
-        {:ok, value} -> Map.put(acc, id, value)
-        {:error, _} -> acc
-      end
+    # Fetch cache entries concurrently for better performance
+    ids
+    |> Task.async_stream(
+      fn id ->
+        case get(namespace, id) do
+          {:ok, value} -> {id, value}
+          {:error, _} -> nil
+        end
+      end,
+      max_concurrency: System.schedulers_online() * 2
+    )
+    |> Stream.filter(fn {:ok, result} -> result != nil end)
+    |> Enum.reduce(%{}, fn {:ok, {id, value}}, acc ->
+      Map.put(acc, id, value)
     end)
   end
 
@@ -461,7 +469,13 @@ defmodule WandererKills.Core.Cache do
   """
   def add_active_system(system_id) do
     {:ok, systems} = get_active_systems()
-    updated_systems = [system_id | systems] |> Enum.uniq()
+
+    updated_systems =
+      systems
+      |> MapSet.new()
+      |> MapSet.put(system_id)
+      |> MapSet.to_list()
+
     put(:systems, "active_systems", updated_systems)
   end
 
@@ -475,7 +489,12 @@ defmodule WandererKills.Core.Cache do
         _ -> []
       end
 
-    updated_killmails = [killmail_id | current_killmails] |> Enum.uniq()
+    updated_killmails =
+      current_killmails
+      |> MapSet.new()
+      |> MapSet.put(killmail_id)
+      |> MapSet.to_list()
+
     put(:systems, "killmails:#{system_id}", updated_killmails)
   end
 end

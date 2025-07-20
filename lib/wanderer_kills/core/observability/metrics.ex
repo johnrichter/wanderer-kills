@@ -1270,34 +1270,28 @@ defmodule WandererKills.Core.Observability.Metrics do
 
   # Safe metric atom creation with pattern validation to prevent atom table exhaustion
   defp safe_metric_atom(string) when is_binary(string) do
-    if valid_metric_name?(string) do
-      # Check if atom already exists in our registry
-      case :ets.lookup(@table_name, {:metric_atom, string}) do
-        [{_, atom}] ->
-          atom
-
-        [] ->
-          try do
-            atom = String.to_existing_atom(string)
-            # Store in registry for future use
-            :ets.insert(@table_name, {{:metric_atom, string}, atom})
-            atom
-          rescue
-            ArgumentError ->
-              # Only create new atoms for valid patterns, and store in registry
-              if valid_metric_name?(string) do
-                # credo:disable-for-next-line Credo.Check.Warning.UnsafeToAtom
-                atom = String.to_atom(string)
-                :ets.insert(@table_name, {{:metric_atom, string}, atom})
-                atom
-              else
-                :invalid_metric
-              end
-          end
-      end
-    else
+    unless valid_metric_name?(string) do
       Logger.warning("Invalid metric name attempted", metric: string)
-      :invalid_metric
+      return(:invalid_metric)
+    end
+
+    case :ets.lookup(@table_name, {:metric_atom, string}) do
+      [{_, atom}] -> atom
+      [] -> create_and_store_metric_atom(string)
+    end
+  end
+
+  defp create_and_store_metric_atom(string) do
+    try do
+      atom = String.to_existing_atom(string)
+      :ets.insert(@table_name, {{:metric_atom, string}, atom})
+      atom
+    rescue
+      ArgumentError ->
+        # credo:disable-for-next-line Credo.Check.Warning.UnsafeToAtom
+        atom = String.to_atom(string)
+        :ets.insert(@table_name, {{:metric_atom, string}, atom})
+        atom
     end
   end
 

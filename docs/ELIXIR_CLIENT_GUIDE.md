@@ -358,7 +358,7 @@ defmodule MyApp.EnhancedSSEClient do
   defp parse_sse_line("event: " <> event), do: {:event_type, event}
   defp parse_sse_line("data: " <> json) do
     case Jason.decode(json) do
-      {:ok, data} -> {:event, get_event_type(), data}
+      {:ok, data} -> {:event, "killmail", data}
       _ -> :error
     end
   end
