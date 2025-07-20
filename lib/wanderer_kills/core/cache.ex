@@ -240,14 +240,28 @@ defmodule WandererKills.Core.Cache do
   @spec clear_namespace(namespace()) :: :ok
   def clear_namespace(namespace) when is_atom(namespace) do
     # Get all keys for the namespace and delete them
-    stream = cache_adapter().stream(@cache_name, [])
+    case cache_adapter() do
+      Cachex ->
+        # Use Cachex.stream for production
+        stream = Cachex.stream(@cache_name, [])
 
-    stream
-    |> Stream.filter(fn {key, _} -> String.starts_with?(key, "#{namespace}:") end)
-    |> Stream.each(fn {key, _} -> cache_adapter().del(@cache_name, key) end)
-    |> Stream.run()
+        stream
+        |> Stream.filter(fn {key, _} -> String.starts_with?(key, "#{namespace}:") end)
+        |> Stream.each(fn {key, _} -> Cachex.del(@cache_name, key) end)
+        |> Stream.run()
 
-    :ok
+        :ok
+
+      _ ->
+        # For ETSAdapter or other adapters, use keys method
+        {:ok, keys} = cache_adapter().keys(@cache_name)
+
+        keys
+        |> Enum.filter(fn key -> String.starts_with?(key, "#{namespace}:") end)
+        |> Enum.each(fn key -> cache_adapter().del(@cache_name, key) end)
+
+        :ok
+    end
   end
 
   # ============================================================================
@@ -304,15 +318,36 @@ defmodule WandererKills.Core.Cache do
   """
   @spec namespace_stats(namespace()) :: map()
   def namespace_stats(namespace) when is_atom(namespace) do
-    stream = cache_adapter().stream(@cache_name, [])
-
     {count, total_size} =
-      stream
-      |> Stream.filter(fn {key, _} -> String.starts_with?(key, "#{namespace}:") end)
-      |> Enum.reduce({0, 0}, fn {_key, value}, {count, size} ->
-        value_size = :erlang.external_size(value)
-        {count + 1, size + value_size}
-      end)
+      case cache_adapter() do
+        Cachex ->
+          # Use Cachex.stream for production
+          stream = Cachex.stream(@cache_name, [])
+
+          stream
+          |> Stream.filter(fn {key, _} -> String.starts_with?(key, "#{namespace}:") end)
+          |> Enum.reduce({0, 0}, fn {_key, value}, {count, size} ->
+            value_size = :erlang.external_size(value)
+            {count + 1, size + value_size}
+          end)
+
+        _ ->
+          # For ETSAdapter or other adapters, use keys method
+          {:ok, keys} = cache_adapter().keys(@cache_name)
+
+          keys
+          |> Enum.filter(fn key -> String.starts_with?(key, "#{namespace}:") end)
+          |> Enum.reduce({0, 0}, fn key, {count, size} ->
+            case cache_adapter().get(@cache_name, key) do
+              {:ok, value} when not is_nil(value) ->
+                value_size = :erlang.external_size(value)
+                {count + 1, size + value_size}
+
+              _ ->
+                {count, size}
+            end
+          end)
+      end
 
     %{
       namespace: namespace,

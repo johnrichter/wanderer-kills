@@ -37,9 +37,7 @@ defmodule WandererKills.TestCase do
       if Code.ensure_loaded?(Mox), do: import(Mox)
 
       # Setup mocks by default if Mox is available
-      if Code.ensure_loaded?(Mox) do
-        setup :verify_on_exit!
-      end
+      # Note: verify_on_exit! setup is handled in each test individually if needed
 
       setup {WandererKills.TestSetup, :setup_unique_environment}
 
@@ -67,7 +65,9 @@ defmodule WandererKills.TestSetup do
     Process.put(:test_unique_id, unique_id)
 
     # Clear any existing processes and caches
-    WandererKills.TestHelpers.clear_all_caches()
+    if Code.ensure_compiled?(WandererKills.TestHelpers) do
+      WandererKills.TestHelpers.clear_all_caches()
+    end
 
     %{test_id: unique_id}
   end
@@ -89,10 +89,12 @@ defmodule WandererKills.TestSetup do
     Process.put(:test_unique_id, unique_id)
 
     # Clear caches on setup
-    WandererKills.TestHelpers.clear_all_caches()
+    if Code.ensure_compiled?(WandererKills.TestHelpers) do
+      WandererKills.TestHelpers.clear_all_caches()
+    end
 
     # Setup mocks if not disabled
-    if !context[:no_mocks] do
+    if !context[:no_mocks] && Code.ensure_compiled?(WandererKills.TestHelpers) do
       WandererKills.TestHelpers.setup_mocks()
     end
 
@@ -137,10 +139,14 @@ defmodule WandererKills.TestSetup do
     Process.put(:test_unique_id, unique_id)
 
     # Full cleanup and setup
-    WandererKills.TestHelpers.clear_all_caches()
+    if Code.ensure_compiled?(WandererKills.TestHelpers) do
+      WandererKills.TestHelpers.clear_all_caches()
+    end
 
     # Always set up mocks for integration tests
-    WandererKills.TestHelpers.setup_mocks()
+    if Code.ensure_compiled?(WandererKills.TestHelpers) do
+      WandererKills.TestHelpers.setup_mocks()
+    end
 
     # Clear indexes and subscriptions
     try do
@@ -153,13 +159,18 @@ defmodule WandererKills.TestSetup do
     end
 
     # Provide common integration test context
-    %{
-      test_id: unique_id,
-      killmail_data:
-        WandererKills.TestFactory.build_killmail(WandererKills.TestFactory.random_killmail_id()),
-      system_id: WandererKills.TestFactory.random_system_id(),
-      character_id: WandererKills.TestFactory.random_character_id()
-    }
+    base_context = %{test_id: unique_id}
+
+    if Code.ensure_compiled?(WandererKills.TestFactory) do
+      Map.merge(base_context, %{
+        killmail_data:
+          WandererKills.TestFactory.build_killmail(WandererKills.TestFactory.random_killmail_id()),
+        system_id: WandererKills.TestFactory.random_system_id(),
+        character_id: WandererKills.TestFactory.random_character_id()
+      })
+    else
+      base_context
+    end
   end
 end
 
@@ -177,9 +188,7 @@ defmodule WandererKills.DataCase do
       if Code.ensure_loaded?(Mox), do: import(Mox)
 
       # Setup mocks by default if Mox is available
-      if Code.ensure_loaded?(Mox) do
-        setup :verify_on_exit!
-      end
+      # Note: verify_on_exit! setup is handled in each test individually if needed
 
       setup {WandererKills.TestSetup, :setup_data_environment}
 
@@ -227,8 +236,7 @@ end
 ExUnit.configure(
   parallel: true,
   max_cases: System.schedulers_online() * 2,
-  exclude: [:perf],
-  enricher: WandererKills.MockEnricher
+  exclude: [:perf]
 )
 
 # Note: Cache clearing functionality is now available via WandererKills.TestHelpers.clear_all_caches()

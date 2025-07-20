@@ -1,5 +1,5 @@
 defmodule WandererKillsWeb.Plugs.DebugOnlyTest do
-  use WandererKillsWeb.ConnCase
+  use WandererKills.UnifiedTestCase, type: :conn
 
   alias WandererKillsWeb.Plugs.DebugOnly
 

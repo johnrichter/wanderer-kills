@@ -1,7 +1,5 @@
 defmodule WandererKills.CacheTest do
   use WandererKills.TestCase
-  use WandererKills.Test.SharedContexts
-  use WandererKills.Test.Tags
 
   alias WandererKills.Core.Cache
   alias WandererKills.TestHelpers

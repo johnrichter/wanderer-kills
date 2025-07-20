@@ -11,7 +11,6 @@ defmodule WandererKills.TestHelpers do
 
   import ExUnit.Assertions, only: [assert: 2]
 
-  alias WandererKills.Core.Cache
   alias WandererKills.TestFactory
 
   # ============================================================================

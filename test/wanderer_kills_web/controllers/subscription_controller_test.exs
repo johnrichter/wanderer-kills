@@ -1,6 +1,5 @@
 defmodule WandererKillsWeb.SubscriptionControllerTest do
-  use WandererKillsWeb.ConnCase, async: false
-  use WandererKills.Test.SharedContexts
+  use WandererKills.UnifiedTestCase, async: false, type: :conn
 
   alias WandererKills.Subs.SubscriptionManager
   alias WandererKills.Subs.Subscriptions.{CharacterIndex, SystemIndex}

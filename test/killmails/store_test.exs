@@ -1,12 +1,9 @@
 defmodule WandererKills.Ingest.Killmails.StoreTest do
   use WandererKills.TestCase
-  use WandererKills.Test.SharedContexts
-  use WandererKills.Test.Tags
 
   alias WandererKills.Core.Storage.KillmailStore
   alias WandererKills.TestHelpers
 
-  unit_test_tags()
   @moduletag area: :killmail_storage
 
   @system_id_1 30_000_142

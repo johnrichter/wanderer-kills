@@ -7,7 +7,6 @@ defmodule WandererKills.CharacterSubscriptionIntegrationTest do
   """
 
   use ExUnit.Case, async: false
-  use WandererKills.Test.SharedContexts
 
   alias WandererKills.Core.Storage.KillmailStore
   alias WandererKills.Domain.Killmail

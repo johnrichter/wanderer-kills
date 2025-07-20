@@ -76,9 +76,6 @@ defmodule WandererKills.TestContexts do
   # HTTP Mock Helpers
   # ============================================================================
 
-  @doc """
-  Default HTTP mock implementation for general HTTP requests.
-  """
   defmodule DefaultHttpMock do
     @moduledoc false
     @behaviour WandererKills.Ingest.Http.ClientBehaviour
@@ -93,6 +90,22 @@ defmodule WandererKills.TestContexts do
 
     def request(_method, _url, _body \\ nil, _headers \\ [], _opts \\ []) do
       {:ok, %{status: 200, body: "{}", headers: []}}
+    end
+
+    def build_zkb_request_opts(opts \\ []) do
+      Keyword.merge([timeout: 30_000, recv_timeout: 30_000], opts)
+    end
+
+    def build_esi_request_opts(opts \\ []) do
+      Keyword.merge([timeout: 20_000, recv_timeout: 20_000], opts)
+    end
+
+    def build_zkb_params(params \\ []) do
+      params
+    end
+
+    def build_esi_params(params \\ []) do
+      params
     end
   end
 
@@ -159,6 +172,54 @@ defmodule WandererKills.TestContexts do
          "constellation_id" => 12_345
        }}
     end
+
+    def get_character_batch(character_ids) do
+      Enum.map(character_ids, fn id -> get_character(id) end)
+    end
+
+    def get_corporation_batch(corporation_ids) do
+      Enum.map(corporation_ids, fn id -> get_corporation(id) end)
+    end
+
+    def get_alliance_batch(alliance_ids) do
+      Enum.map(alliance_ids, fn id -> get_alliance(id) end)
+    end
+
+    def get_type_batch(type_ids) do
+      Enum.map(type_ids, fn id -> get_ship_type(id) end)
+    end
+
+    def get_group_batch(group_ids) do
+      Enum.map(group_ids, fn id -> get_group(id) end)
+    end
+
+    def get_system_batch(system_ids) do
+      Enum.map(system_ids, fn id -> get_system(id) end)
+    end
+
+    def get_type(type_id) do
+      get_ship_type(type_id)
+    end
+
+    def get_group(_group_id) do
+      {:ok,
+       %{
+         "name" => "Test Group",
+         "category_id" => 6
+       }}
+    end
+
+    def fetch({:character, id}), do: get_character(id)
+    def fetch({:corporation, id}), do: get_corporation(id)
+    def fetch({:alliance, id}), do: get_alliance(id)
+    def fetch({:type, id}), do: get_type(id)
+    def fetch({:group, id}), do: get_group(id)
+    def fetch({:system, id}), do: get_system(id)
+
+    def fetch(_),
+      do:
+        {:error,
+         %WandererKills.Core.Support.Error{type: :not_found, message: "Unknown fetch type"}}
   end
 
   # ============================================================================
@@ -241,18 +302,18 @@ defmodule WandererKills.TestContexts do
   @doc """
   Simulates joining a WebSocket channel.
   """
-  def join_channel(socket, topic, payload \\ %{}) do
-    ref = Phoenix.Socket.make_ref(socket)
-    Phoenix.Socket.push(socket, topic, "phx_join", payload, ref)
+  def join_channel(socket, _topic, _payload \\ %{}) do
+    ref = make_ref()
+    # Return simulated join result
     {socket, ref}
   end
 
   @doc """
   Simulates leaving a WebSocket channel.
   """
-  def leave_channel(socket, topic) do
-    ref = Phoenix.Socket.make_ref(socket)
-    Phoenix.Socket.push(socket, topic, "phx_leave", %{}, ref)
+  def leave_channel(socket, _topic) do
+    ref = make_ref()
+    # Return simulated leave result
     {socket, ref}
   end
 

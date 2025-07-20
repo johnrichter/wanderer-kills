@@ -29,6 +29,8 @@ defmodule WandererKills.UnifiedTestCase do
 
   use ExUnit.CaseTemplate
 
+  alias WandererKills.TestFactory
+
   using options do
     # Extract options with defaults
     test_type = Keyword.get(options, :type, :unit)
@@ -55,26 +57,29 @@ defmodule WandererKills.UnifiedTestCase do
       alias WandererKills.TestFactory
       alias WandererKills.TestHelpers
 
-      # Type-specific imports and setup
-      case unquote(test_type) do
-        :conn ->
-          @endpoint WandererKills.Api.Web.Endpoint
-          import Plug.Conn
-          import Phoenix.ConnTest
-          import WandererKills.UnifiedTestCase
+      # Set endpoint and imports based on test type
+      unquote(
+        case test_type do
+          :conn ->
+            quote do
+              @endpoint WandererKills.Api.Web.Endpoint
+              use Phoenix.ConnTest, async: unquote(async)
+              import WandererKills.UnifiedTestCase
+            end
 
-        :channel ->
-          @endpoint WandererKills.Api.Web.Endpoint
-          import Phoenix.ChannelTest
-          import WandererKills.UnifiedTestCase
+          :channel ->
+            quote do
+              @endpoint WandererKills.Api.Web.Endpoint
+              import Phoenix.ChannelTest
+              import WandererKills.UnifiedTestCase
+            end
 
-        :integration ->
-          import WandererKills.TestContexts
-
-        _ ->
-          # Default imports for unit tests
-          import WandererKills.TestContexts
-      end
+          _ ->
+            quote do
+              import WandererKills.TestContexts
+            end
+        end
+      )
 
       # Setup hooks based on options
       setup :verify_on_exit!
