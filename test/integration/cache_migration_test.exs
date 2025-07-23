@@ -211,11 +211,11 @@ defmodule WandererKills.Integration.CacheMigrationTest do
         assert {:ok, true} = Cache.put(namespace, test_key, test_value)
         assert {:ok, fetched_value} = Cache.get(namespace, test_key)
         assert fetched_value == test_value
-        assert true = Cache.exists?(namespace, test_key)
+        assert {:ok, true} = Cache.exists?(namespace, test_key)
 
         # Delete should work
         assert {:ok, _} = Cache.delete(namespace, test_key)
-        refute Cache.exists?(namespace, test_key)
+        assert {:ok, false} = Cache.exists?(namespace, test_key)
       end)
     end
 

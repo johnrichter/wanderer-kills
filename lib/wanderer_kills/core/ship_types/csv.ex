@@ -25,7 +25,7 @@ defmodule WandererKills.Core.ShipTypes.CSV do
 
   alias WandererKills.Core.ShipTypes.{Cache, DataProcessor}
   alias WandererKills.Core.Support.Error
-  alias WandererKills.Ingest.Http.Client, as: HttpClient
+  alias WandererKills.Http.Client, as: HttpClient
 
   @required_files ["invTypes.csv", "invGroups.csv"]
 

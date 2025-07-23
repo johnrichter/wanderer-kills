@@ -32,7 +32,14 @@ defmodule WandererKills.Core.Observability.Health do
   """
 
   require Logger
-  alias WandererKills.Core.Support.{Error, Utils}
+
+  alias WandererKills.Core.Cache
+  alias WandererKills.Core.Support.Error
+  alias WandererKills.Core.Support.Utils
+  alias WandererKills.Ingest.RequestCoalescer
+  alias WandererKills.Ingest.SmartRateLimiter
+  alias WandererKills.Subs.CharacterIndex
+  alias WandererKills.Subs.SystemIndex
 
   # ============================================================================
   # Type Definitions
@@ -82,19 +89,22 @@ defmodule WandererKills.Core.Observability.Health do
   @spec check_health(health_opts()) :: {:ok, map()} | {:error, Error.t()}
   def check_health(opts \\ []) do
     components = Keyword.get(opts, :components, [:cache, :application, :subscriptions])
-    timeout = Keyword.get(opts, :timeout, 5_000)
+    _timeout = Keyword.get(opts, :timeout, 5_000)
 
-    try do
-      health_results =
-        components
-        |> Enum.map(&check_component(&1, opts))
-        |> aggregate_health_results()
+    health_results =
+      components
+      |> Enum.map(&check_component(&1, opts))
+      |> aggregate_health_results()
 
-      {:ok, health_results}
-    catch
-      :exit, {:timeout, _} ->
-        {:error, Error.timeout_error("Health check timed out after #{timeout}ms")}
-    end
+    {:ok, health_results}
+  rescue
+    error in [ErlangError] ->
+      if match?({:timeout, _}, error.original) do
+        timeout_ms = Keyword.get(opts, :timeout, 5_000)
+        {:error, Error.timeout_error("Health check timed out after #{timeout_ms}ms")}
+      else
+        reraise error, __STACKTRACE__
+      end
   end
 
   @doc """
@@ -154,8 +164,6 @@ defmodule WandererKills.Core.Observability.Health do
   # ============================================================================
 
   defp check_cache_health do
-    alias WandererKills.Core.Cache
-
     case Cache.health() do
       :ok ->
         stats = Cache.stats()
@@ -212,63 +220,63 @@ defmodule WandererKills.Core.Observability.Health do
   end
 
   defp check_character_subscription_health do
-    alias WandererKills.Subs.CharacterIndex
+    stats = CharacterIndex.get_stats()
+    subscription_count = stats[:subscription_count] || 0
+    character_count = stats[:character_count] || 0
 
-    try do
-      stats = CharacterIndex.get_stats()
-      subscription_count = stats[:subscription_count] || 0
-      character_count = stats[:character_count] || 0
-
-      %{
-        healthy: true,
-        status: "ok",
-        details: %{
-          subscription_count: subscription_count,
-          character_count: character_count,
-          memory_bytes: stats[:memory_bytes] || 0,
-          last_update: stats[:last_update] || "never"
-        },
-        timestamp: Utils.now_iso8601()
-      }
-    catch
-      :exit, {:noproc, _} ->
+    %{
+      healthy: true,
+      status: "ok",
+      details: %{
+        subscription_count: subscription_count,
+        character_count: character_count,
+        memory_bytes: stats[:memory_bytes] || 0,
+        last_update: stats[:last_update] || "never"
+      },
+      timestamp: Utils.now_iso8601()
+    }
+  rescue
+    error in [ErlangError] ->
+      if match?({:noproc, _}, error.original) do
         %{
           healthy: false,
           status: "error",
           details: %{error: "CharacterIndex process not running"},
           timestamp: Utils.now_iso8601()
         }
-    end
+      else
+        reraise error, __STACKTRACE__
+      end
   end
 
   defp check_system_subscription_health do
-    alias WandererKills.Subs.SystemIndex
+    stats = SystemIndex.get_stats()
+    subscription_count = stats[:subscription_count] || 0
+    system_count = stats[:system_count] || 0
 
-    try do
-      stats = SystemIndex.get_stats()
-      subscription_count = stats[:subscription_count] || 0
-      system_count = stats[:system_count] || 0
-
-      %{
-        healthy: true,
-        status: "ok",
-        details: %{
-          subscription_count: subscription_count,
-          system_count: system_count,
-          memory_bytes: stats[:memory_bytes] || 0,
-          last_update: stats[:last_update] || "never"
-        },
-        timestamp: Utils.now_iso8601()
-      }
-    catch
-      :exit, {:noproc, _} ->
+    %{
+      healthy: true,
+      status: "ok",
+      details: %{
+        subscription_count: subscription_count,
+        system_count: system_count,
+        memory_bytes: stats[:memory_bytes] || 0,
+        last_update: stats[:last_update] || "never"
+      },
+      timestamp: Utils.now_iso8601()
+    }
+  rescue
+    error in [ErlangError] ->
+      if match?({:noproc, _}, error.original) do
         %{
           healthy: false,
           status: "error",
           details: %{error: "SystemIndex process not running"},
           timestamp: Utils.now_iso8601()
         }
-    end
+      else
+        reraise error, __STACKTRACE__
+      end
   end
 
   # ============================================================================
@@ -276,7 +284,7 @@ defmodule WandererKills.Core.Observability.Health do
   # ============================================================================
 
   defp get_component_metrics(:cache, _opts) do
-    stats = WandererKills.Core.Cache.stats()
+    stats = Cache.stats()
 
     {:cache,
      %{
@@ -314,16 +322,16 @@ defmodule WandererKills.Core.Observability.Health do
   defp get_component_metrics(:subscriptions, _opts) do
     char_stats =
       try do
-        WandererKills.Subs.CharacterIndex.get_stats()
-      catch
-        :exit, _ -> %{}
+        CharacterIndex.get_stats()
+      rescue
+        _ -> %{}
       end
 
     sys_stats =
       try do
-        WandererKills.Subs.SystemIndex.get_stats()
-      catch
-        :exit, _ -> %{}
+        SystemIndex.get_stats()
+      rescue
+        _ -> %{}
       end
 
     {:subscriptions,
@@ -469,15 +477,19 @@ defmodule WandererKills.Core.Observability.Health do
   end
 
   defp collect_smart_limiter_stats(true) do
-    case WandererKills.Ingest.SmartRateLimiter.get_stats() do
+    case SmartRateLimiter.get_stats() do
       {:ok, stats} ->
         %{
-          queue_size: stats.queue_size,
-          pending_requests: stats.pending_requests,
-          current_tokens: stats.current_tokens,
-          circuit_state: stats.circuit_state,
-          failure_count: stats.failure_count,
-          detected_window_ms: stats.detected_window_ms
+          mode: Map.get(stats, :mode, :unknown),
+          esi_tokens: Map.get(stats, :esi_tokens, 0),
+          zkb_tokens: Map.get(stats, :zkb_tokens, 0),
+          # These fields may not exist in simple mode
+          queue_size: Map.get(stats, :queue_size, 0),
+          pending_requests: Map.get(stats, :pending_requests, 0),
+          current_tokens: Map.get(stats, :current_tokens, 0),
+          circuit_state: Map.get(stats, :circuit_state, :unknown),
+          failure_count: Map.get(stats, :failure_count, 0),
+          detected_window_ms: Map.get(stats, :detected_window_ms, 0)
         }
 
       {:error, reason} ->
@@ -486,16 +498,23 @@ defmodule WandererKills.Core.Observability.Health do
       _ ->
         %{error: "smart_rate_limiter_unreachable"}
     end
+  rescue
+    error in [ErlangError] ->
+      if match?({:noproc, _}, error.original) do
+        %{error: "smart_rate_limiter_not_running"}
+      else
+        %{error: "smart_rate_limiter_exit", reason: inspect(error.original)}
+      end
   end
 
   defp collect_smart_limiter_stats(_), do: %{}
 
   defp collect_coalescer_stats(true) do
-    case WandererKills.Ingest.RequestCoalescer.get_stats() do
+    case RequestCoalescer.get_stats() do
       {:ok, stats} ->
         %{
-          pending_requests: stats.pending_requests,
-          total_requesters: stats.total_requesters
+          pending_requests: Map.get(stats, :pending_requests, 0),
+          total_requesters: Map.get(stats, :total_requesters, 0)
         }
 
       {:error, reason} ->
@@ -504,6 +523,13 @@ defmodule WandererKills.Core.Observability.Health do
       _ ->
         %{error: "request_coalescer_unreachable"}
     end
+  rescue
+    error in [ErlangError] ->
+      if match?({:noproc, _}, error.original) do
+        %{error: "request_coalescer_not_running"}
+      else
+        %{error: "request_coalescer_exit", reason: inspect(error.original)}
+      end
   end
 
   defp collect_coalescer_stats(_), do: %{}

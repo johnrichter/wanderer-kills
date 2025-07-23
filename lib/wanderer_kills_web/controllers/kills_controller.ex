@@ -11,9 +11,9 @@ defmodule WandererKillsWeb.KillsController do
 
   import WandererKillsWeb.Api.Validators
   require Logger
-  alias WandererKills.Ingest.Killmails.ZkbClient
   alias WandererKills.Core.Storage.KillmailStore
   alias WandererKills.Core.Support.Error
+  alias WandererKills.Ingest.Killmails.ZkbClient
 
   operation(:list,
     summary: "List kills for a system",

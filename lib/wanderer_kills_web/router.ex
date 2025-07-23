@@ -54,6 +54,8 @@ defmodule WandererKillsWeb.Router do
     get("/health", HealthController, :health)
     get("/status", HealthController, :status)
     get("/metrics", HealthController, :metrics)
+    get("/dashboard-debug", HealthController, :dashboard_debug)
+    get("/test-websocket-tracking", HealthController, :test_websocket_tracking)
 
     # WebSocket connection info (infrastructure/service discovery)
     get("/websocket", WebSocketController, :info)

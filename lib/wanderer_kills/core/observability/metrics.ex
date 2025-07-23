@@ -3,7 +3,7 @@ defmodule WandererKills.Core.Observability.Metrics do
   Consolidated metrics collection and management for WandererKills.
 
   This module consolidates all metric collection, aggregation, and reporting
-  functionality from api_tracker.ex, websocket_stats.ex, statistics.ex, and 
+  functionality from api_tracker.ex, websocket_stats.ex, statistics.ex, and
   the original metrics.ex. It provides a unified interface for:
 
   - API request tracking (zkillboard, ESI)
@@ -632,6 +632,17 @@ defmodule WandererKills.Core.Observability.Metrics do
 
     new_websocket_stats = %{state.websocket_stats | connections: new_connections}
     new_state = %{state | websocket_stats: new_websocket_stats}
+
+    # Immediately persist WebSocket stats to ETS so dashboard shows current data
+    websocket_stats_response = build_websocket_stats_response(new_state)
+
+    if :ets.info(EtsOwner.wanderer_kills_stats_table()) != :undefined do
+      :ets.insert(
+        EtsOwner.wanderer_kills_stats_table(),
+        {:websocket_stats, websocket_stats_response}
+      )
+    end
+
     {:noreply, new_state}
   end
 
@@ -645,6 +656,17 @@ defmodule WandererKills.Core.Observability.Metrics do
 
     new_websocket_stats = %{state.websocket_stats | connections: new_connections}
     new_state = %{state | websocket_stats: new_websocket_stats}
+
+    # Immediately persist WebSocket stats to ETS so dashboard shows current data
+    websocket_stats_response = build_websocket_stats_response(new_state)
+
+    if :ets.info(EtsOwner.wanderer_kills_stats_table()) != :undefined do
+      :ets.insert(
+        EtsOwner.wanderer_kills_stats_table(),
+        {:websocket_stats, websocket_stats_response}
+      )
+    end
+
     {:noreply, new_state}
   end
 
@@ -1282,17 +1304,15 @@ defmodule WandererKills.Core.Observability.Metrics do
   end
 
   defp create_and_store_metric_atom(string) do
-    try do
-      atom = String.to_existing_atom(string)
+    atom = String.to_existing_atom(string)
+    :ets.insert(@table_name, {{:metric_atom, string}, atom})
+    atom
+  rescue
+    ArgumentError ->
+      # credo:disable-for-next-line Credo.Check.Warning.UnsafeToAtom
+      atom = String.to_atom(string)
       :ets.insert(@table_name, {{:metric_atom, string}, atom})
       atom
-    rescue
-      ArgumentError ->
-        # credo:disable-for-next-line Credo.Check.Warning.UnsafeToAtom
-        atom = String.to_atom(string)
-        :ets.insert(@table_name, {{:metric_atom, string}, atom})
-        atom
-    end
   end
 
   # Check if a metric name matches any of our allowed patterns

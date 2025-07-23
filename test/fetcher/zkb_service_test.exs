@@ -4,7 +4,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClientTest do
 
   @moduletag :external
 
-  alias WandererKills.Ingest.Http.Client.Mock, as: HttpClientMock
+  alias WandererKills.Http.ClientMock
   alias WandererKills.Ingest.Killmails.ZkbClient, as: ZKB
 
   # Get base URL from config

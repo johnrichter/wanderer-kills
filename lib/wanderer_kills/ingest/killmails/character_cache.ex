@@ -230,9 +230,14 @@ defmodule WandererKills.Ingest.Killmails.CharacterCache do
     |> Enum.each(fn killmail ->
       id = killmail["killmail_id"]
 
-      if !Cache.exists?(:temp_data, "char_extract:#{id}") do
-        characters = extract_character_ids_from_map(killmail)
-        Cache.put(:temp_data, "char_extract:#{id}", characters)
+      case Cache.exists?(:temp_data, "char_extract:#{id}") do
+        {:ok, false} ->
+          characters = extract_character_ids_from_map(killmail)
+          Cache.put(:temp_data, "char_extract:#{id}", characters)
+
+        _ ->
+          # Either exists or error occurred, skip
+          :ok
       end
     end)
 

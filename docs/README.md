@@ -62,7 +62,7 @@ Killmail Data → Validation → Enrichment → Storage
 ### Key Components
 - **UnifiedProcessor**: Orchestrates the 3-stage pipeline
 - **SmartRateLimiter**: Unified rate limiting with dual-mode operation
-- **Core.Http.Client**: Foundation for all HTTP operations
+- **WandererKills.Http.Client**: Foundation for all HTTP operations
 - **4 Cache Namespaces**: killmails, systems, esi_data, temp_data
 
 ## Common Integration Patterns

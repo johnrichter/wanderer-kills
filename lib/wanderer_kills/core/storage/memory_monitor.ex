@@ -262,32 +262,30 @@ defmodule WandererKills.Core.Storage.MemoryMonitor do
     # This is acceptable in emergency situations where memory pressure requires
     # immediate action to prevent system failure.
 
-    try do
-      Logger.warning("[MemoryMonitor] Emergency cleanup - removing killmails older than 12 hours")
+    Logger.warning("[MemoryMonitor] Emergency cleanup - removing killmails older than 12 hours")
 
-      # For emergency cleanup, we'll just trigger multiple standard cleanups
-      # and let KillmailStore handle the details
+    # For emergency cleanup, we'll just trigger multiple standard cleanups
+    # and let KillmailStore handle the details
 
-      # First cleanup
-      CleanupWorker.cleanup_now()
+    # First cleanup
+    CleanupWorker.cleanup_now()
 
-      # Get current killmail count
-      before_count = :ets.info(:killmails, :size) || 0
+    # Get current killmail count
+    before_count = :ets.info(:killmails, :size) || 0
 
-      # If still too many, remove oldest percentage of killmails
-      if before_count > state.emergency_killmail_threshold do
-        removal_count = div(before_count * state.emergency_removal_percentage, 100)
-        remove_oldest_killmails(removal_count)
-      end
-
-      after_count = :ets.info(:killmails, :size) || 0
-      removed = before_count - after_count
-
-      Logger.warning("[MemoryMonitor] Emergency cleanup removed #{removed} killmails")
-    rescue
-      error ->
-        Logger.error("[MemoryMonitor] Emergency cleanup failed", error: inspect(error))
+    # If still too many, remove oldest percentage of killmails
+    if before_count > state.emergency_killmail_threshold do
+      removal_count = div(before_count * state.emergency_removal_percentage, 100)
+      remove_oldest_killmails(removal_count)
     end
+
+    after_count = :ets.info(:killmails, :size) || 0
+    removed = before_count - after_count
+
+    Logger.warning("[MemoryMonitor] Emergency cleanup removed #{removed} killmails")
+  rescue
+    error ->
+      Logger.error("[MemoryMonitor] Emergency cleanup failed", error: inspect(error))
   end
 
   defp remove_oldest_killmails(target_removal_count) do

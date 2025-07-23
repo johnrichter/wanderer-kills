@@ -1,6 +1,6 @@
 defmodule WandererKills.UnifiedTestCase do
   @moduledoc """
-  Unified test case module that consolidates functionality from TestCase, DataCase, 
+  Unified test case module that consolidates functionality from TestCase, DataCase,
   IntegrationCase, ConnCase, and ChannelCase into a single configurable module.
 
   ## Usage
@@ -122,7 +122,7 @@ defmodule WandererKills.UnifiedTestCase do
   defp perform_setup_operations(context, opts) do
     # Configure mox mode
     unless opts[:mox_mode] == :global do
-      # Private mode is the default in ExUnit  
+      # Private mode is the default in ExUnit
     end
 
     # Clear caches if requested
@@ -178,12 +178,8 @@ defmodule WandererKills.UnifiedTestCase do
 
   # Helper to safely execute cleanup functions that might fail
   defp safe_clear(fun) do
-    try do
-      fun.()
-    rescue
-      _ -> :ok
-    catch
-      :exit, _ -> :ok
-    end
+    fun.()
+  rescue
+    _ -> :ok
   end
 end

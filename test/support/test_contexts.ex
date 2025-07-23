@@ -78,34 +78,26 @@ defmodule WandererKills.TestContexts do
 
   defmodule DefaultHttpMock do
     @moduledoc false
-    @behaviour WandererKills.Ingest.Http.ClientBehaviour
+    @behaviour WandererKills.Http.ClientBehaviour
 
     def get(_url, _headers \\ [], _opts \\ []) do
       {:ok, %{status: 200, body: "{}", headers: []}}
     end
 
-    def post(_url, _body, _headers \\ [], _opts \\ []) do
+    def post(_url, _body, _opts \\ []) do
       {:ok, %{status: 200, body: "{}", headers: []}}
     end
 
-    def request(_method, _url, _body \\ nil, _headers \\ [], _opts \\ []) do
+    def get_with_rate_limit(_url, _headers \\ [], _opts \\ []) do
       {:ok, %{status: 200, body: "{}", headers: []}}
     end
 
-    def build_zkb_request_opts(opts \\ []) do
-      Keyword.merge([timeout: 30_000, recv_timeout: 30_000], opts)
+    def get_esi(_url, _headers \\ [], _opts \\ []) do
+      {:ok, %{status: 200, body: "{}", headers: []}}
     end
 
-    def build_esi_request_opts(opts \\ []) do
-      Keyword.merge([timeout: 20_000, recv_timeout: 20_000], opts)
-    end
-
-    def build_zkb_params(params \\ []) do
-      params
-    end
-
-    def build_esi_params(params \\ []) do
-      params
+    def get_zkb(_url, _headers \\ [], _opts \\ []) do
+      {:ok, %{status: 200, body: "{}", headers: []}}
     end
   end
 

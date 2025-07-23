@@ -25,7 +25,7 @@ defmodule WandererKills.Subs.SimpleSubscriptionManager do
 
   alias WandererKills.Core.Support.Error
   alias WandererKills.Domain.Killmail
-  alias WandererKills.Subs.{SubscriptionTypes, CharacterIndex, SystemIndex, Broadcaster}
+  alias WandererKills.Subs.{Broadcaster, CharacterIndex, SubscriptionTypes, SystemIndex}
 
   @type subscription_id :: SubscriptionTypes.subscription_id()
   @type subscriber_id :: SubscriptionTypes.subscriber_id()

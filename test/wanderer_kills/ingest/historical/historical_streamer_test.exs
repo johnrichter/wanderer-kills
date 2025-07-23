@@ -3,8 +3,8 @@ defmodule WandererKills.Ingest.Historical.HistoricalStreamerTest do
   import Mox
 
   alias WandererKills.Ingest.Historical.HistoricalStreamer
-  alias WandererKills.Ingest.Killmails.ZkbClient.Mock, as: ZkbClientMock
   alias WandererKills.Ingest.Killmails.UnifiedProcessor
+  alias WandererKills.Ingest.Killmails.ZkbClient.Mock, as: ZkbClientMock
 
   @moduletag :capture_log
 

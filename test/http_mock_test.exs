@@ -1,6 +1,8 @@
 defmodule HttpMockTest do
   use ExUnit.Case, async: true
 
+  alias WandererKills.Http.ClientMock
+
   setup do
     if Code.ensure_loaded?(Mox) do
       Mox.verify_on_exit!(self())
@@ -9,75 +11,65 @@ defmodule HttpMockTest do
     :ok
   end
 
-  test "HTTP client mock implements both behaviours correctly" do
+  test "HTTP client mock implements the behaviour correctly" do
     # Set up the mock
-    Mox.expect(WandererKills.Ingest.Http.Client.Mock, :get, fn url, headers, opts ->
+    Mox.expect(ClientMock, :get, fn url, headers, opts ->
       assert url == "https://example.com/test"
       assert headers == []
       assert opts == []
-      {:ok, %{"status" => "success"}}
+      {:ok, %{status: 200, body: %{"status" => "success"}, headers: []}}
     end)
 
-    Mox.expect(WandererKills.Ingest.Http.Client.Mock, :get_with_rate_limit, fn url, opts ->
+    Mox.expect(ClientMock, :get_with_rate_limit, fn url, headers, opts ->
       assert url == "https://example.com/rate-limited"
+      assert headers == []
       assert opts == [timeout: 5000]
-      {:ok, %{"rate_limited" => true}}
+      {:ok, %{status: 200, body: %{"rate_limited" => true}, headers: []}}
     end)
 
-    Mox.expect(WandererKills.Ingest.Http.Client.Mock, :post, fn url, body, opts ->
+    Mox.expect(ClientMock, :post, fn url, body, opts ->
       assert url == "https://example.com/post"
       assert body == %{"test" => "data"}
       assert opts == []
-      {:ok, %{"posted" => true}}
+      {:ok, %{status: 200, body: %{"posted" => true}, headers: []}}
     end)
 
-    Mox.expect(WandererKills.Ingest.Http.Client.Mock, :build_zkb_request_opts, fn opts ->
-      assert opts == [custom: true]
-      [timeout: 30_000, recv_timeout: 30_000, custom: true]
+    Mox.expect(ClientMock, :get_esi, fn url, headers, opts ->
+      assert url == "https://esi.evetech.net/test"
+      assert headers == []
+      assert opts == []
+      {:ok, %{status: 200, body: %{"source" => "esi"}, headers: []}}
     end)
 
-    Mox.expect(WandererKills.Ingest.Http.Client.Mock, :build_esi_request_opts, fn opts ->
-      assert opts == [custom: false]
-      [timeout: 10_000, recv_timeout: 10_000, custom: false]
-    end)
-
-    Mox.expect(WandererKills.Ingest.Http.Client.Mock, :build_zkb_params, fn params ->
-      assert params == [page: 1]
-      [page: 1, no_items: true]
-    end)
-
-    Mox.expect(WandererKills.Ingest.Http.Client.Mock, :build_esi_params, fn params ->
-      assert params == [datasource: "tranquility"]
-      params
+    Mox.expect(ClientMock, :get_zkb, fn url, headers, opts ->
+      assert url == "https://zkillboard.com/test"
+      assert headers == []
+      assert opts == []
+      {:ok, %{status: 200, body: %{"source" => "zkb"}, headers: []}}
     end)
 
     # Call the mock functions to verify they work
-    assert {:ok, %{"status" => "success"}} =
-             WandererKills.Ingest.Http.Client.Mock.get("https://example.com/test", [], [])
+    assert {:ok, %{body: %{"status" => "success"}}} =
+             ClientMock.get("https://example.com/test", [], [])
 
-    assert {:ok, %{"rate_limited" => true}} =
-             WandererKills.Ingest.Http.Client.Mock.get_with_rate_limit(
+    assert {:ok, %{body: %{"rate_limited" => true}}} =
+             ClientMock.get_with_rate_limit(
                "https://example.com/rate-limited",
+               [],
                timeout: 5000
              )
 
-    assert {:ok, %{"posted" => true}} =
-             WandererKills.Ingest.Http.Client.Mock.post(
+    assert {:ok, %{body: %{"posted" => true}}} =
+             ClientMock.post(
                "https://example.com/post",
                %{"test" => "data"},
                []
              )
 
-    assert [timeout: 30_000, recv_timeout: 30_000, custom: true] =
-             WandererKills.Ingest.Http.Client.Mock.build_zkb_request_opts(custom: true)
+    assert {:ok, %{body: %{"source" => "esi"}}} =
+             ClientMock.get_esi("https://esi.evetech.net/test", [], [])
 
-    assert [timeout: 10_000, recv_timeout: 10_000, custom: false] =
-             WandererKills.Ingest.Http.Client.Mock.build_esi_request_opts(custom: false)
-
-    assert [page: 1, no_items: true] =
-             WandererKills.Ingest.Http.Client.Mock.build_zkb_params(page: 1)
-
-    assert [datasource: "tranquility"] =
-             WandererKills.Ingest.Http.Client.Mock.build_esi_params(datasource: "tranquility")
+    assert {:ok, %{body: %{"source" => "zkb"}}} =
+             ClientMock.get_zkb("https://zkillboard.com/test", [], [])
   end
 end

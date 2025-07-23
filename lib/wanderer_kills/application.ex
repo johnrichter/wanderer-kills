@@ -69,6 +69,17 @@ defmodule WandererKills.Application do
   # Core OTP processes that don't depend on web functionality
   defp core_children do
     base_children = [
+      # Start Finch for HTTP requests
+      {Finch,
+       name: WandererKills.Finch,
+       pools: %{
+         :default => [size: 10, count: 2],
+         "https://zkillredisq.stream" => [
+           size: 5,
+           count: 1,
+           conn_opts: [timeout: 30_000]
+         ]
+       }},
       WandererKills.Core.EtsOwner,
       Task.Supervisor.child_spec(name: WandererKills.TaskSupervisor),
       {Phoenix.PubSub, name: WandererKills.PubSub},

@@ -106,7 +106,7 @@ defmodule WandererKills.Subs.CharacterIndex do
   end
 
   # ============================================================================
-  # Private Functions  
+  # Private Functions
   # ============================================================================
 
   defp get_subscriptions_for_character(character_id) do

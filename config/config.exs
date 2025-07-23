@@ -25,7 +25,7 @@ config :wanderer_kills,
 
   # HTTP client configuration
   http: [
-    client: WandererKills.Ingest.Http.Client,
+    client: WandererKills.Http.Client,
     request_timeout_ms: 10_000,
     default_timeout_ms: 10_000,
     retry: [

@@ -4,6 +4,7 @@ defmodule WandererKills.Debug.ConnectionAnalyzer do
   """
 
   alias WandererKills.Core.Observability.Metrics
+  alias WandererKills.Core.Storage.KillmailStore
   alias WandererKills.Subs.SimpleSubscriptionManager, as: SubscriptionManager
 
   def analyze_connections do
@@ -54,8 +55,8 @@ defmodule WandererKills.Debug.ConnectionAnalyzer do
     IO.puts("  Alive socket processes: #{length(alive_sockets)}")
     IO.puts("  Dead socket processes: #{length(websocket_subs) - length(alive_sockets)}")
 
-    # Note: In the simplified architecture, we no longer have individual 
-    # subscription worker processes. The SimpleSubscriptionManager handles 
+    # Note: In the simplified architecture, we no longer have individual
+    # subscription worker processes. The SimpleSubscriptionManager handles
     # all subscriptions in a single process.
     IO.puts("\nSubscription Workers:")
     IO.puts("  Active workers: N/A (simplified architecture)")
@@ -125,7 +126,7 @@ defmodule WandererKills.Debug.ConnectionAnalyzer do
       # SubscriptionWorker removed in simplified architecture
       # has_initial_call?(dict, WandererKills.Subs.SubscriptionWorker) -> "SubscriptionWorker"
       has_initial_call?(dict, Phoenix.Channel.Server) -> "Phoenix.Channel"
-      has_initial_call?(dict, WandererKills.Storage.KillmailStore) -> "KillmailStore"
+      has_initial_call?(dict, KillmailStore) -> "KillmailStore"
       elem(current, 0) == :gen_server -> "GenServer"
       elem(current, 0) == :supervisor -> "Supervisor"
       true -> "Other"

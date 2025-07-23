@@ -8,8 +8,8 @@ ExUnit.start()
 # Skip Mox setup if not available (headless mode)
 if Code.ensure_loaded?(Mox) do
   # Define core mocks only
-  Mox.defmock(WandererKills.Ingest.Http.Client.Mock,
-    for: WandererKills.Ingest.Http.ClientBehaviour
+  Mox.defmock(WandererKills.Http.ClientMock,
+    for: WandererKills.Http.ClientBehaviour
   )
 
   Mox.defmock(WandererKills.Ingest.Killmails.ZkbClient.Mock,

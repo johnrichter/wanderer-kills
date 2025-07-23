@@ -8,7 +8,7 @@ defmodule WandererKills.Subs.WebhookNotifier do
 
   require Logger
 
-  alias WandererKills.Ingest.Http.Client
+  alias WandererKills.Http.Client
 
   @webhook_timeout 10_000
 

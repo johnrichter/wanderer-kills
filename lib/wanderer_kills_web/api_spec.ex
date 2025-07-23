@@ -6,7 +6,7 @@ defmodule WandererKillsWeb.ApiSpec do
   including REST endpoints, SSE streaming, and WebSocket connections.
   """
 
-  alias OpenApiSpex.{Info, OpenApi, Paths, Server, Components}
+  alias OpenApiSpex.{Components, Info, OpenApi, Paths, Server}
   alias WandererKillsWeb.{Endpoint, Router}
 
   @behaviour OpenApi

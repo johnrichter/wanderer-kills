@@ -21,8 +21,8 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
   require Logger
 
   alias WandererKills.Core.Support.Error
-  alias WandererKills.Ingest.Killmails.{TimeFilters, Transformations}
   alias WandererKills.Ingest.Killmails.Pipeline.ESIFetcher
+  alias WandererKills.Ingest.Killmails.{TimeFilters, Transformations}
 
   @type killmail :: map()
   @type validation_result :: {:ok, killmail()} | {:ok, :kill_older} | {:error, Error.t()}

@@ -44,8 +44,8 @@ defmodule WandererKills.Performance.CachePerformanceTest do
   # Disabled due to race conditions with cleanup worker in test suite
   # This test works when run in isolation but fails when run with the full suite
   # due to timing issues with the cleanup worker running every 100ms in test mode
-  # 
-  # @tag :performance  
+  #
+  # @tag :performance
   # test "storage operations with event streaming" do
   #   # Storage is already initialized by the application
   #

@@ -9,7 +9,7 @@ defmodule WandererKills.Benchmarks.HttpClientBenchmark do
   Run with: mix run bench/http_client_benchmark.exs
   """
 
-  alias WandererKills.Core.Http.Client
+  alias WandererKills.Http.Client
   alias WandererKills.Ingest.SmartRateLimiter
   alias WandererKills.Ingest.RequestCoalescer
   alias WandererKills.Ingest.ESI
@@ -50,12 +50,10 @@ defmodule WandererKills.Benchmarks.HttpClientBenchmark do
     Enum.each(request_configs, fn config ->
       times = for _ <- 1..50 do
         {time, _result} = :timer.tc(fn ->
-          Client.request(
-            config.method,
-            base_url <> config.path,
-            Map.get(config, :body),
-            []
-          )
+          case config.method do
+            :get -> Client.get(base_url <> config.path, [], [])
+            :post -> Client.post(base_url <> config.path, Map.get(config, :body), [], [])
+          end
         end)
         time
       end
@@ -298,7 +296,7 @@ defmodule WandererKills.Benchmarks.HttpClientBenchmark do
               3 -> "/user-agent"
             end
             
-            Client.request(:get, "https://httpbin.org#{endpoint}", nil, [])
+            Client.get("https://httpbin.org#{endpoint}", [], [])
           end)
         end
         
@@ -325,7 +323,7 @@ defmodule WandererKills.Benchmarks.HttpClientBenchmark do
     # Make repeated requests to same host
     {pooled_time, _} = :timer.tc(fn ->
       for _ <- 1..50 do
-        Client.request(:get, "https://httpbin.org/get", nil, [])
+        Client.get("https://httpbin.org/get", [], [])
       end
     end)
     

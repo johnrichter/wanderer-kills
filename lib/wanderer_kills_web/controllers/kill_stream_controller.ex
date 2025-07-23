@@ -9,9 +9,9 @@ defmodule WandererKillsWeb.KillStreamController do
   use WandererKillsWeb, :controller
   use OpenApiSpex.ControllerSpecs
 
-  alias WandererKills.SSE.FilterParser
   alias WandererKills.Core.Support.Error
   alias WandererKills.Core.Support.Utils
+  alias WandererKills.SSE.FilterParser
 
   require Logger
 
@@ -170,7 +170,6 @@ defmodule WandererKillsWeb.KillStreamController do
 
     # Also send a direct SSE test message
     alias WandererKills.SSE.Broadcaster, as: SSEBroadcaster
-    alias WandererKills.Core.Support.Utils
     system_topic = Utils.system_topic(30_000_142)
     SSEBroadcaster.broadcast_test_message(system_topic)
 

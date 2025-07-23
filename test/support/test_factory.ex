@@ -11,7 +11,7 @@ defmodule WandererKills.TestFactory do
   @doc """
   Sets up a mock HTTP client to always succeed with the given response.
   """
-  def mock_http_success(client_mock \\ WandererKills.Ingest.Http.Client.Mock, response \\ %{}) do
+  def mock_http_success(client_mock \\ WandererKills.Http.ClientMock, response \\ %{}) do
     client_mock
     |> expect(:get_with_rate_limit, fn _url, _opts ->
       {:ok, %{status: 200, body: response}}
@@ -21,7 +21,7 @@ defmodule WandererKills.TestFactory do
   @doc """
   Sets up a mock HTTP client to always return not found.
   """
-  def mock_http_not_found(client_mock \\ WandererKills.Ingest.Http.Client.Mock) do
+  def mock_http_not_found(client_mock \\ WandererKills.Http.ClientMock) do
     client_mock
     |> expect(:get_with_rate_limit, fn _url, _opts ->
       {:error, :not_found}
@@ -31,7 +31,7 @@ defmodule WandererKills.TestFactory do
   @doc """
   Sets up a mock HTTP client to always be rate limited.
   """
-  def mock_http_rate_limited(client_mock \\ WandererKills.Ingest.Http.Client.Mock) do
+  def mock_http_rate_limited(client_mock \\ WandererKills.Http.ClientMock) do
     client_mock
     |> expect(:get_with_rate_limit, fn _url, _opts ->
       {:error, :rate_limited}
@@ -48,7 +48,7 @@ defmodule WandererKills.TestFactory do
         "universe" => {:error, :timeout}
       })
   """
-  def mock_http_responses(url_responses, client_mock \\ WandererKills.Ingest.Http.Client.Mock) do
+  def mock_http_responses(url_responses, client_mock \\ WandererKills.Http.ClientMock) do
     client_mock
     |> expect(:get_with_rate_limit, fn url, _opts ->
       find_matching_response(url, url_responses)

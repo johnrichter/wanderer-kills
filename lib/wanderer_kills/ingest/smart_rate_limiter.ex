@@ -92,12 +92,39 @@ defmodule WandererKills.Ingest.SmartRateLimiter do
   end
 
   @doc """
-  Check rate limit for a service (simple mode, backward compatible with RateLimiter).
-  Returns :ok if a token was available, {:error, Error.t()} otherwise.
+  Check rate limit for a service or URL.
+
+  ## Examples
+
+      check_rate_limit(:zkillboard)
+      check_rate_limit("https://zkillboard.com/api/...")
+
+  Returns :ok if a token was available, {:error, _} otherwise.
   """
   @spec check_rate_limit(:zkillboard | :esi) :: :ok | {:error, Error.t()}
   def check_rate_limit(service) when service in [:zkillboard, :esi] do
     GenServer.call(__MODULE__, {:consume_token, service})
+  end
+
+  @spec check_rate_limit(String.t()) :: :ok | {:error, :rate_limited}
+  def check_rate_limit(url) when is_binary(url) do
+    service =
+      cond do
+        String.contains?(url, "zkillboard.com") -> :zkillboard
+        String.contains?(url, "zkillredisq.stream") -> :zkillboard
+        String.contains?(url, "esi.evetech.net") -> :esi
+        true -> nil
+      end
+
+    if service do
+      case check_rate_limit(service) do
+        :ok -> :ok
+        {:error, _} -> {:error, :rate_limited}
+      end
+    else
+      # Unknown service, allow it
+      :ok
+    end
   end
 
   @doc """

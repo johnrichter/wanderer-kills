@@ -7,7 +7,7 @@ import Config
 config :wanderer_kills, env: :dev
 
 # Configure Phoenix endpoint for development
-config :wanderer_kills, WandererKills.Api.Web.Endpoint, http: [port: 4004, ip: {0, 0, 0, 0}]
+config :wanderer_kills, WandererKillsWeb.Endpoint, http: [port: 4004, ip: {0, 0, 0, 0}]
 
 # Enable detailed logging for development
 config :logger, level: :info

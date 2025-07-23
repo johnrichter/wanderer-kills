@@ -2,8 +2,8 @@ defmodule WandererKills.Integration.WebSocketStreamingTest do
   use ExUnit.Case, async: false
 
   import Phoenix.ChannelTest
-  alias WandererKillsWeb.KillmailChannel
   alias WandererKills.Subs.SimpleSubscriptionManager
+  alias WandererKillsWeb.KillmailChannel
 
   @endpoint WandererKillsWeb.Endpoint
 

@@ -135,7 +135,10 @@ defmodule WandererKills.Core.ShipTypes.Cache do
   """
   @spec has_ship_type?(integer()) :: boolean()
   def has_ship_type?(type_id) when is_integer(type_id) do
-    Cache.exists?(:esi_data, "ship_type:#{type_id}")
+    case Cache.exists?(:esi_data, "ship_type:#{type_id}") do
+      {:ok, exists} -> exists
+      {:error, _} -> false
+    end
   end
 
   @doc """

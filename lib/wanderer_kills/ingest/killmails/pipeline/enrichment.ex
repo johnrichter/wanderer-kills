@@ -160,7 +160,7 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Enrichment do
     {:ok, enriched}
   end
 
-  # Step 4: Enrich system information  
+  # Step 4: Enrich system information
   defp enrich_system_information({:ok, killmail}) do
     {:ok, enriched} = Transformations.enrich_with_system_name(killmail)
     {:ok, enriched}

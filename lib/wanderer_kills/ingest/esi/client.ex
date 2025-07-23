@@ -21,9 +21,8 @@ defmodule WandererKills.Ingest.ESI.Client do
   require Logger
 
   alias WandererKills.Core.Cache
-  alias WandererKills.Core.Http
   alias WandererKills.Core.Support.Error
-  alias WandererKills.Ingest.Http.Client, as: IngestHttpClient
+  alias WandererKills.Http.Client, as: HttpClient
 
   # Default ship group IDs that contain ship types
   @ship_group_ids [6, 7, 9, 11, 16, 17, 23]
@@ -298,7 +297,7 @@ defmodule WandererKills.Ingest.ESI.Client do
   def get_killmail_raw(killmail_id, killmail_hash) do
     url = "#{esi_base_url()}/killmails/#{killmail_id}/#{killmail_hash}/"
 
-    case http_client().get_with_rate_limit(url, []) do
+    case HttpClient.get_esi(url, [], []) do
       {:ok, %{body: body}} -> {:ok, body}
       {:error, reason} -> {:error, reason}
     end
@@ -407,19 +406,6 @@ defmodule WandererKills.Ingest.ESI.Client do
            entity_id: entity_id,
            body_type: inspect(body)
          })}
-
-      _ ->
-        Logger.error("Received malformed response from ESI",
-          entity_type: entity_type,
-          entity_id: entity_id,
-          response: inspect(response)
-        )
-
-        {:error,
-         Error.esi_error(:malformed_response, "Malformed response from ESI", false, %{
-           entity_type: entity_type,
-           entity_id: entity_id
-         })}
     end
   end
 
@@ -470,45 +456,45 @@ defmodule WandererKills.Ingest.ESI.Client do
            killmail_hash: killmail_hash,
            body_type: inspect(body)
          })}
-
-      _ ->
-        Logger.error("Received malformed response from ESI for killmail",
-          killmail_id: killmail_id,
-          killmail_hash: String.slice(killmail_hash, 0, 8) <> "...",
-          response: inspect(response)
-        )
-
-        {:error,
-         Error.esi_error(:malformed_response, "Malformed response from ESI", false, %{
-           killmail_id: killmail_id,
-           killmail_hash: killmail_hash
-         })}
     end
   end
 
-  defp handle_killmail_response({:error, %{status: 404}}, killmail_id, killmail_hash) do
+  defp handle_killmail_response(
+         {:error, %Error{type: :not_found} = error},
+         killmail_id,
+         killmail_hash
+       ) do
     {:error,
      Error.esi_error(:not_found, "Killmail not found", false, %{
        killmail_id: killmail_id,
-       killmail_hash: killmail_hash
+       killmail_hash: killmail_hash,
+       original_error: error
      })}
   end
 
-  defp handle_killmail_response({:error, %{status: 403}}, killmail_id, killmail_hash) do
+  defp handle_killmail_response(
+         {:error, %Error{type: :rate_limited} = error},
+         killmail_id,
+         killmail_hash
+       ) do
     {:error,
      Error.esi_error(:forbidden, "Killmail access forbidden", false, %{
        killmail_id: killmail_id,
-       killmail_hash: killmail_hash
+       killmail_hash: killmail_hash,
+       original_error: error
      })}
   end
 
-  defp handle_killmail_response({:error, %{status: status}}, killmail_id, killmail_hash)
-       when status >= 500 do
+  defp handle_killmail_response(
+         {:error, %Error{type: :server_error} = error},
+         killmail_id,
+         killmail_hash
+       ) do
     {:error,
      Error.esi_error(:server_error, "ESI server error", true, %{
        killmail_id: killmail_id,
        killmail_hash: killmail_hash,
-       status: status
+       original_error: error
      })}
   end
 
@@ -524,7 +510,7 @@ defmodule WandererKills.Ingest.ESI.Client do
   defp fetch_from_api(entity_type, entity_id) do
     url = build_url(entity_type, entity_id)
 
-    http_client().get(url, default_headers(), request_options())
+    HttpClient.get_esi(url, default_headers(), request_options())
     |> handle_http_response({entity_type, entity_id}, &parse_response/3)
   end
 
@@ -536,7 +522,7 @@ defmodule WandererKills.Ingest.ESI.Client do
       killmail_hash: String.slice(killmail_hash, 0, 8) <> "..."
     )
 
-    http_client().get(url, default_headers(), request_options())
+    HttpClient.get_esi(url, default_headers(), request_options())
     |> handle_killmail_response(killmail_id, killmail_hash)
   end
 
@@ -647,16 +633,13 @@ defmodule WandererKills.Ingest.ESI.Client do
 
   defp esi_base_url, do: @esi_base_url
 
-  defp http_client do
-    Application.get_env(:wanderer_kills, :http, [])[:client] || IngestHttpClient
-  end
-
   defp default_headers do
-    Http.eve_api_headers()
+    # EVE API doesn't require specific headers
+    []
   end
 
   defp request_options do
-    IngestHttpClient.build_esi_request_opts([])
+    []
   end
 
   @doc """

@@ -136,21 +136,19 @@ defmodule WandererKills.Core.ShipTypes.DataProcessor do
   end
 
   defp parse_content(content, parser_function) do
-    try do
-      records =
-        content
-        |> CSVParser.parse_string()
-        # Skip header row
-        |> Stream.drop(1)
-        |> Stream.map(parser_function)
-        |> Enum.to_list()
+    records =
+      content
+      |> CSVParser.parse_string()
+      # Skip header row
+      |> Stream.drop(1)
+      |> Stream.map(parser_function)
+      |> Enum.to_list()
 
-      {:ok, records}
-    rescue
-      e ->
-        Logger.error("CSV parsing error: #{inspect(e)}")
-        {:error, Error.csv_error(:parse_failed, "CSV parsing failed: #{inspect(e)}")}
-    end
+    {:ok, records}
+  rescue
+    e ->
+      Logger.error("CSV parsing error: #{inspect(e)}")
+      {:error, Error.csv_error(:parse_failed, "CSV parsing failed: #{inspect(e)}")}
   end
 
   # ============================================================================
@@ -158,74 +156,70 @@ defmodule WandererKills.Core.ShipTypes.DataProcessor do
   # ============================================================================
 
   defp parse_ship_type_row(row) do
-    try do
-      [
-        type_id_str,
-        group_id_str,
-        name,
-        _description,
-        mass_str,
-        volume_str,
-        capacity_str,
-        portion_size_str,
-        race_id_str,
-        base_price_str,
-        published_str,
-        market_group_id_str,
-        icon_id_str,
-        sound_id_str,
-        graphic_id_str | _rest
-      ] = row
+    [
+      type_id_str,
+      group_id_str,
+      name,
+      _description,
+      mass_str,
+      volume_str,
+      capacity_str,
+      portion_size_str,
+      race_id_str,
+      base_price_str,
+      published_str,
+      market_group_id_str,
+      icon_id_str,
+      sound_id_str,
+      graphic_id_str | _rest
+    ] = row
 
-      %{
-        type_id: parse_integer(type_id_str),
-        group_id: parse_integer(group_id_str),
-        name: String.trim(name),
-        mass: parse_float(mass_str),
-        volume: parse_float(volume_str),
-        capacity: parse_float(capacity_str),
-        portion_size: parse_integer(portion_size_str, 1),
-        race_id: parse_integer(race_id_str),
-        base_price: parse_float(base_price_str),
-        published: parse_boolean(published_str),
-        market_group_id: parse_integer(market_group_id_str),
-        icon_id: parse_integer(icon_id_str),
-        sound_id: parse_integer(sound_id_str),
-        graphic_id: parse_integer(graphic_id_str)
-      }
-    rescue
-      _ -> nil
-    end
+    %{
+      type_id: parse_integer(type_id_str),
+      group_id: parse_integer(group_id_str),
+      name: String.trim(name),
+      mass: parse_float(mass_str),
+      volume: parse_float(volume_str),
+      capacity: parse_float(capacity_str),
+      portion_size: parse_integer(portion_size_str, 1),
+      race_id: parse_integer(race_id_str),
+      base_price: parse_float(base_price_str),
+      published: parse_boolean(published_str),
+      market_group_id: parse_integer(market_group_id_str),
+      icon_id: parse_integer(icon_id_str),
+      sound_id: parse_integer(sound_id_str),
+      graphic_id: parse_integer(graphic_id_str)
+    }
+  rescue
+    _ -> nil
   end
 
   defp parse_ship_group_row(row) do
-    try do
-      [
-        group_id_str,
-        category_id_str,
-        name,
-        icon_id_str,
-        use_base_price_str,
-        anchored_str,
-        anchorable_str,
-        fittable_non_singleton_str,
-        published_str | _rest
-      ] = row
+    [
+      group_id_str,
+      category_id_str,
+      name,
+      icon_id_str,
+      use_base_price_str,
+      anchored_str,
+      anchorable_str,
+      fittable_non_singleton_str,
+      published_str | _rest
+    ] = row
 
-      %{
-        group_id: parse_integer(group_id_str),
-        category_id: parse_integer(category_id_str),
-        name: String.trim(name),
-        icon_id: parse_integer(icon_id_str),
-        use_base_price: parse_boolean(use_base_price_str),
-        anchored: parse_boolean(anchored_str),
-        anchorable: parse_boolean(anchorable_str),
-        fittable_non_singleton: parse_boolean(fittable_non_singleton_str),
-        published: parse_boolean(published_str)
-      }
-    rescue
-      _ -> nil
-    end
+    %{
+      group_id: parse_integer(group_id_str),
+      category_id: parse_integer(category_id_str),
+      name: String.trim(name),
+      icon_id: parse_integer(icon_id_str),
+      use_base_price: parse_boolean(use_base_price_str),
+      anchored: parse_boolean(anchored_str),
+      anchorable: parse_boolean(anchorable_str),
+      fittable_non_singleton: parse_boolean(fittable_non_singleton_str),
+      published: parse_boolean(published_str)
+    }
+  rescue
+    _ -> nil
   end
 
   # ============================================================================
@@ -354,7 +348,7 @@ defmodule WandererKills.Core.ShipTypes.DataProcessor do
 
     with {:ok, content} <- File.read(path),
          {:ok, data} <- Jason.decode(content) do
-      {:ok, data["ship_group_ids"] || []}
+      {:ok, data["valid_group_ids"] || []}
     else
       _ -> {:error, :not_found}
     end

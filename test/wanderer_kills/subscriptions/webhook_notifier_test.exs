@@ -7,7 +7,7 @@ defmodule WandererKills.Subs.WebhookNotifierTest do
 
   setup do
     # Configure HTTP client to use mock
-    Application.put_env(:wanderer_kills, :http, client: WandererKills.Ingest.Http.Client.Mock)
+    Application.put_env(:wanderer_kills, :http, client: WandererKills.Http.ClientMock)
 
     on_exit(fn ->
       Application.delete_env(:wanderer_kills, :http)
@@ -32,7 +32,7 @@ defmodule WandererKills.Subs.WebhookNotifierTest do
 
   describe "notify_webhook/4" do
     test "successfully sends webhook notification", %{subscription: subscription, kills: kills} do
-      WandererKills.Ingest.Http.Client.Mock
+      WandererKills.Http.ClientMock
       |> expect(:post, fn url, body, opts ->
         assert url == "https://example.com/webhook"
         assert body[:type] == "killmail_update"
@@ -59,7 +59,7 @@ defmodule WandererKills.Subs.WebhookNotifierTest do
     test "handles webhook failure gracefully", %{subscription: subscription} do
       kills = [%{"killmail_id" => 123_456}]
 
-      WandererKills.Ingest.Http.Client.Mock
+      WandererKills.Http.ClientMock
       |> expect(:post, fn _url, _body, _opts ->
         {:error, Error.http_error(:timeout, "Request timed out", true)}
       end)
@@ -109,7 +109,7 @@ defmodule WandererKills.Subs.WebhookNotifierTest do
 
   describe "notify_webhook_count/4" do
     test "successfully sends kill count notification", %{subscription: subscription} do
-      WandererKills.Ingest.Http.Client.Mock
+      WandererKills.Http.ClientMock
       |> expect(:post, fn url, body, opts ->
         assert url == "https://example.com/webhook"
         assert body[:type] == "killmail_count_update"
@@ -134,7 +134,7 @@ defmodule WandererKills.Subs.WebhookNotifierTest do
     end
 
     test "handles kill count notification failure", %{subscription: subscription} do
-      WandererKills.Ingest.Http.Client.Mock
+      WandererKills.Http.ClientMock
       |> expect(:post, fn _url, _body, _opts ->
         {:error, Error.http_error(:server_error, "Internal server error", true)}
       end)
@@ -161,7 +161,7 @@ defmodule WandererKills.Subs.WebhookNotifierTest do
         }
       ]
 
-      WandererKills.Ingest.Http.Client.Mock
+      WandererKills.Http.ClientMock
       |> expect(:post, fn _url, body, _opts ->
         # Verify payload structure
         assert Map.has_key?(body, :type)
@@ -183,7 +183,7 @@ defmodule WandererKills.Subs.WebhookNotifierTest do
     end
 
     test "includes timestamp in ISO8601 format", %{subscription: subscription} do
-      WandererKills.Ingest.Http.Client.Mock
+      WandererKills.Http.ClientMock
       |> expect(:post, fn _url, body, _opts ->
         timestamp = body[:timestamp]
         assert is_binary(timestamp)
@@ -205,7 +205,7 @@ defmodule WandererKills.Subs.WebhookNotifierTest do
 
   describe "HTTP client options" do
     test "uses appropriate timeout for webhook requests", %{subscription: subscription} do
-      WandererKills.Ingest.Http.Client.Mock
+      WandererKills.Http.ClientMock
       |> expect(:post, fn _url, _body, opts ->
         # Should have a reasonable timeout
         assert opts[:timeout] >= 5000

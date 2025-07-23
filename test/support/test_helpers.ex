@@ -11,6 +11,8 @@ defmodule WandererKills.TestHelpers do
 
   import ExUnit.Assertions, only: [assert: 2]
 
+  alias WandererKills.Http.ClientMock
+  alias WandererKills.Ingest.Esi.ClientMock, as: EsiClientMock
   alias WandererKills.TestFactory
 
   # ============================================================================
@@ -138,7 +140,7 @@ defmodule WandererKills.TestHelpers do
     Mox.set_mox_global()
 
     # HTTP client mocks - Core.Http.Behaviour implementations
-    Mox.stub(WandererKills.Ingest.Http.Client.Mock, :get, fn url, _headers, _opts ->
+    Mox.stub(WandererKills.Http.ClientMock, :get, fn url, _headers, _opts ->
       cond do
         String.contains?(url, "/universe/types/") ->
           # Mock ESI ship type responses
@@ -154,7 +156,7 @@ defmodule WandererKills.TestHelpers do
           {:ok, %{status: 200, body: Jason.encode!(ship_data)}}
 
         String.contains?(url, "/universe/characters/") ->
-          # Mock ESI character responses  
+          # Mock ESI character responses
           char_id = url |> String.split("/") |> Enum.at(-2)
 
           char_data = %{
@@ -182,7 +184,7 @@ defmodule WandererKills.TestHelpers do
       end
     end)
 
-    Mox.stub(WandererKills.Ingest.Http.Client.Mock, :get_with_rate_limit, fn url, _opts ->
+    Mox.stub(WandererKills.Http.ClientMock, :get_with_rate_limit, fn url, _headers, _opts ->
       # Log the call for debugging if needed
       # IO.inspect({:mock_http_call, url}, label: "HTTP Mock")
 
@@ -204,25 +206,19 @@ defmodule WandererKills.TestHelpers do
       end
     end)
 
-    Mox.stub(WandererKills.Ingest.Http.Client.Mock, :post, fn _url, _body, _opts ->
+    Mox.stub(WandererKills.Http.ClientMock, :post, fn _url, _body, _opts ->
       {:ok, %{status: 200, body: Jason.encode!(%{"data" => "mock_response"})}}
     end)
 
-    # HTTP client mocks - Ingest.Http.ClientBehaviour implementations
-    Mox.stub(WandererKills.Ingest.Http.Client.Mock, :build_zkb_request_opts, fn opts ->
-      Keyword.merge([timeout: 30_000, recv_timeout: 30_000], opts)
+    # ESI and ZKB specific stubs
+    Mox.stub(ClientMock, :get_esi, fn url, _headers, _opts ->
+      # Reuse the same logic as get
+      ClientMock.get(url, [], [])
     end)
 
-    Mox.stub(WandererKills.Ingest.Http.Client.Mock, :build_esi_request_opts, fn opts ->
-      Keyword.merge([timeout: 10_000, recv_timeout: 10_000], opts)
-    end)
-
-    Mox.stub(WandererKills.Ingest.Http.Client.Mock, :build_zkb_params, fn params ->
-      params
-    end)
-
-    Mox.stub(WandererKills.Ingest.Http.Client.Mock, :build_esi_params, fn params ->
-      params
+    Mox.stub(ClientMock, :get_zkb, fn url, _headers, _opts ->
+      # Reuse the same logic as get_with_rate_limit
+      ClientMock.get_with_rate_limit(url, [], [])
     end)
 
     # ESI client mocks - simple default implementations

@@ -80,7 +80,23 @@ defmodule WandererKills.Core.Observability.Monitoring do
   """
   @spec get_unified_status() :: map()
   def get_unified_status do
-    GenServer.call(__MODULE__, :get_unified_status)
+    GenServer.call(__MODULE__, :get_unified_status, 5000)
+  rescue
+    error in [ErlangError] ->
+      if match?({:timeout, _}, error.original) do
+        # Return empty status on timeout
+        %{
+          system: %{uptime_seconds: 0},
+          websocket: %{},
+          processing: %{
+            redisq_received: 0,
+            redisq_last_killmail_ago_seconds: nil,
+            processing_lag_seconds: 0
+          }
+        }
+      else
+        reraise error, __STACKTRACE__
+      end
   end
 
   @doc """
@@ -373,6 +389,13 @@ defmodule WandererKills.Core.Observability.Monitoring do
   end
 
   @impl true
+  def handle_call(:get_unified_status, _from, state) do
+    # Build unified status structure expected by Dashboard
+    unified_status = build_unified_status(state)
+    {:reply, unified_status, state}
+  end
+
+  @impl true
   def handle_cast({:increment, key}, state) when key in [:stored, :skipped, :failed] do
     Logger.debug("[Monitoring] GenServer handle_cast increment #{key}")
     current_stats = state.parser_stats
@@ -455,17 +478,215 @@ defmodule WandererKills.Core.Observability.Monitoring do
 
   # Health and metrics building functions removed - now delegated to Health module
 
-  @spec get_cache_stats_internal(atom()) :: map()
-  defp get_cache_stats_internal(_cache_name) do
-    # Use unified cache API which already includes size in stats
-    try do
-      Cache.stats()
-    rescue
-      error ->
-        Logger.warning("Failed to get cache stats", error: inspect(error))
-        %{}
+  @spec build_unified_status(state()) :: map()
+  defp build_unified_status(state) do
+    # Get system info
+    system_info = get_system_info()
+
+    # Get websocket stats from ETS
+    websocket_stats = get_websocket_stats()
+
+    # Get processing stats from ETS
+    processing_stats = get_processing_stats()
+
+    # Get storage stats from ETS tables
+    storage_stats = get_storage_stats()
+
+    # Get API stats from ETS
+    api_stats = get_api_stats()
+
+    # Get SSE stats from ETS
+    sse_stats = get_sse_stats()
+
+    %{
+      system:
+        Map.merge(system_info, %{
+          uptime_seconds: get_uptime_seconds()
+        }),
+      websocket: websocket_stats,
+      processing: processing_stats,
+      storage: storage_stats,
+      api: api_stats,
+      sse: sse_stats,
+      parser_stats: state.parser_stats
+    }
+  end
+
+  @spec get_websocket_stats() :: map()
+  defp get_websocket_stats do
+    # Try to get stats from ETS
+    case :ets.lookup(EtsOwner.wanderer_kills_stats_table(), :websocket_stats) do
+      [{:websocket_stats, stats}] ->
+        stats
+
+      _ ->
+        %{
+          timestamp: DateTime.utc_now() |> DateTime.to_iso8601(),
+          connections: %{
+            active: 0,
+            total_connected: 0,
+            total_disconnected: 0
+          },
+          subscriptions: %{
+            active: 0,
+            total_systems: 0,
+            total_added: 0,
+            total_removed: 0,
+            total_characters: 0
+          },
+          kills_sent: %{
+            total: 0,
+            preload: 0,
+            realtime: 0
+          }
+        }
     end
   end
 
+  @spec get_processing_stats() :: map()
+  defp get_processing_stats do
+    # Try to get RedisQ stats from ETS
+    redisq_stats =
+      case :ets.lookup(EtsOwner.wanderer_kills_stats_table(), :redisq_stats) do
+        [{:redisq_stats, stats}] -> stats
+        _ -> %{}
+      end
+
+    # Calculate processing metrics
+    redisq_received = Map.get(redisq_stats, :total_kills_received, 0)
+    last_kill_at = Map.get(redisq_stats, :last_kill_received_at)
+
+    last_killmail_ago_seconds =
+      if last_kill_at do
+        System.system_time(:second) - last_kill_at
+      else
+        # Never received
+        999_999
+      end
+
+    %{
+      redisq_received: redisq_received,
+      redisq_last_killmail_ago_seconds: last_killmail_ago_seconds,
+      # Not currently tracked
+      processing_lag_seconds: 0
+    }
+  end
+
+  @spec get_system_info() :: map()
+  defp get_system_info do
+    memory_info = :erlang.memory()
+
+    %{
+      memory: %{
+        total: memory_info[:total],
+        processes: memory_info[:processes],
+        atom: memory_info[:atom],
+        binary: memory_info[:binary]
+      },
+      processes: %{
+        count: :erlang.system_info(:process_count),
+        limit: :erlang.system_info(:process_limit)
+      },
+      ports: %{
+        count: :erlang.system_info(:port_count),
+        limit: :erlang.system_info(:port_limit)
+      },
+      schedulers: :erlang.system_info(:schedulers),
+      run_queue: :erlang.statistics(:run_queue),
+      ets_tables: length(:ets.all())
+    }
+  rescue
+    error ->
+      Logger.warning("Failed to collect system info: #{inspect(error)}")
+      %{error: "System info collection failed"}
+  end
+
+  defp get_uptime_seconds do
+    :erlang.statistics(:wall_clock)
+    |> elem(0)
+    |> div(1000)
+  end
+
+  @spec get_cache_stats_internal(atom()) :: map()
+  defp get_cache_stats_internal(_cache_name) do
+    # Use unified cache API which already includes size in stats
+    Cache.stats()
+  rescue
+    error ->
+      Logger.warning("Failed to get cache stats", error: inspect(error))
+      %{}
+  end
+
   # Helper functions removed - now part of Health module
+
+  @spec get_storage_stats() :: map()
+  defp get_storage_stats do
+    # Get counts from ETS tables
+    killmails_count = try_ets_info(:killmails, :size, 0)
+    systems_count = try_ets_info(:system_killmails, :size, 0)
+
+    %{
+      killmails_count: killmails_count,
+      systems_count: systems_count
+    }
+  end
+
+  @spec get_api_stats() :: map()
+  defp get_api_stats do
+    # Try to get API stats from ETS
+    zkb_stats =
+      case :ets.lookup(EtsOwner.wanderer_kills_stats_table(), :zkb_api_stats) do
+        [{:zkb_api_stats, stats}] ->
+          stats
+
+        _ ->
+          %{
+            total_requests: 0,
+            requests_per_minute: 0,
+            error_count: 0,
+            avg_duration_ms: 0
+          }
+      end
+
+    esi_stats =
+      case :ets.lookup(EtsOwner.wanderer_kills_stats_table(), :esi_api_stats) do
+        [{:esi_api_stats, stats}] ->
+          stats
+
+        _ ->
+          %{
+            total_requests: 0,
+            requests_per_minute: 0,
+            error_count: 0,
+            avg_duration_ms: 0
+          }
+      end
+
+    %{
+      zkillboard: zkb_stats,
+      esi: esi_stats
+    }
+  end
+
+  @spec get_sse_stats() :: map()
+  defp get_sse_stats do
+    # Try to get SSE stats from ETS
+    case :ets.lookup(EtsOwner.wanderer_kills_stats_table(), :sse_stats) do
+      [{:sse_stats, stats}] ->
+        stats
+
+      _ ->
+        %{
+          events_sent_total: 0,
+          connections_active: 0
+        }
+    end
+  end
+
+  defp try_ets_info(table, key, default) do
+    case :ets.info(table) do
+      :undefined -> default
+      info -> Keyword.get(info, key, default)
+    end
+  end
 end

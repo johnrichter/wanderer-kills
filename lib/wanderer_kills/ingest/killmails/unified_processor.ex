@@ -23,7 +23,7 @@ defmodule WandererKills.Ingest.Killmails.UnifiedProcessor do
   alias WandererKills.Core.Observability.Monitoring
   alias WandererKills.Core.Storage.KillmailStore
   alias WandererKills.Domain.Killmail
-  alias WandererKills.Ingest.Killmails.Pipeline.{Validation, Enrichment}
+  alias WandererKills.Ingest.Killmails.Pipeline.{Enrichment, Validation}
   alias WandererKills.Ingest.Killmails.Transformations
 
   @type process_options :: [

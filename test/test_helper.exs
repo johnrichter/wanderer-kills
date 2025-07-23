@@ -8,11 +8,8 @@ ExUnit.start()
 {:ok, _} = Application.ensure_all_started(:wanderer_kills)
 
 # Define mocks
-Mox.defmock(WandererKills.Ingest.Http.Client.Mock,
-  for: [
-    WandererKills.Core.Http.Behaviour,
-    WandererKills.Ingest.Http.ClientBehaviour
-  ]
+Mox.defmock(WandererKills.Http.ClientMock,
+  for: WandererKills.Http.ClientBehaviour
 )
 
 Mox.defmock(WandererKills.Ingest.Killmails.ZkbClient.Mock,

@@ -45,7 +45,7 @@ jobs:
       - name: Generate current OpenAPI spec
         run: |
           # Start server in background to fetch spec from API endpoint
-          MIX_ENV=test mix phx.server &
+          MIX_ENV=dev mix phx.server &
           SERVER_PID=$!
           
           # Wait for server to be ready with retries

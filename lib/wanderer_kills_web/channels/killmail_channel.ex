@@ -88,11 +88,12 @@ defmodule WandererKillsWeb.KillmailChannel do
 
   alias WandererKills.Core.Observability.Metrics
   alias WandererKills.Core.Support.Error
-  alias WandererKills.Core.Support.Utils
   alias WandererKills.Core.Support.SupervisedTask
+  alias WandererKills.Core.Support.Utils
+  alias WandererKills.Ingest.RequestCoalescer
+  alias WandererKills.Subs.Filter
   alias WandererKills.Subs.Preloader
   alias WandererKills.Subs.SimpleSubscriptionManager
-  alias WandererKills.Subs.Filter
   alias WandererKillsWeb.Channels.HeartbeatMonitor
 
   @impl true
@@ -121,6 +122,10 @@ defmodule WandererKillsWeb.KillmailChannel do
       |> assign(:subscribed_characters, MapSet.new())
 
     # Track connection
+    Logger.info(
+      "[WebSocket] Tracking connection - calling Metrics.track_websocket_connection(:connected)"
+    )
+
     Metrics.track_websocket_connection(:connected, %{
       user_id: socket.assigns.user_id,
       subscription_id: subscription_id,
@@ -545,6 +550,10 @@ defmodule WandererKillsWeb.KillmailChannel do
       })
 
       # Track connection with initial systems
+      Logger.info(
+        "[WebSocket] Tracking connection with systems - calling Metrics.track_websocket_connection(:connected)"
+      )
+
       Metrics.track_websocket_connection(:connected, %{
         user_id: socket.assigns.user_id,
         subscription_id: subscription_id,
@@ -880,7 +889,7 @@ defmodule WandererKillsWeb.KillmailChannel do
   defp coalesce_system_kills_request(system_id, limit) do
     request_key = {:websocket_preload, system_id, limit, 24}
 
-    case WandererKills.Ingest.RequestCoalescer.request(request_key, fn ->
+    case RequestCoalescer.request(request_key, fn ->
            Preloader.preload_kills_for_system(system_id, limit, 24)
          end) do
       {:ok, kills} ->
