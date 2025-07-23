@@ -100,7 +100,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
 
       {:error, %Error{} = error} ->
         handle_killmail_error(error, killmail_id)
-        
+
       {:error, reason} ->
         {:error, reason}
     end
@@ -226,7 +226,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
 
       {:error, %Error{} = error} ->
         handle_system_killmails_error(error, system_id)
-        
+
       {:error, reason} ->
         {:error, reason}
     end
@@ -349,7 +349,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
 
       {:error, %Error{} = error} ->
         {:error, error}
-        
+
       {:error, reason} ->
         {:error, reason}
     end
@@ -453,7 +453,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
         )
 
         {:error, error}
-        
+
       {:error, reason} ->
         Logger.error("Failed to fetch system killmail count from ZKB",
           system_id: system_id,
@@ -522,7 +522,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
 
       {:error, %Error{} = error} ->
         {:error, error}
-        
+
       {:error, reason} ->
         {:error, reason}
     end
@@ -721,7 +721,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
 
       {:error, %Error{} = error} ->
         handle_history_error(error, date)
-        
+
       {:error, reason} ->
         {:error, reason}
     end

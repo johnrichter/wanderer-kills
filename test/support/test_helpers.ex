@@ -139,7 +139,7 @@ defmodule WandererKills.TestHelpers do
     Mox.set_mox_global()
 
     # HTTP client mocks - Core.Http.Behaviour implementations
-    Mox.stub(WandererKills.Http.ClientMock, :get, fn url, _headers, _opts ->
+    Mox.stub(ClientMock, :get, fn url, _headers, _opts ->
       cond do
         String.contains?(url, "/universe/types/") ->
           # Mock ESI ship type responses
@@ -183,7 +183,7 @@ defmodule WandererKills.TestHelpers do
       end
     end)
 
-    Mox.stub(WandererKills.Http.ClientMock, :get_with_rate_limit, fn url, _headers, _opts ->
+    Mox.stub(ClientMock, :get_with_rate_limit, fn url, _headers, _opts ->
       # Log the call for debugging if needed
       # IO.inspect({:mock_http_call, url}, label: "HTTP Mock")
 
@@ -205,7 +205,7 @@ defmodule WandererKills.TestHelpers do
       end
     end)
 
-    Mox.stub(WandererKills.Http.ClientMock, :post, fn _url, _body, _opts ->
+    Mox.stub(ClientMock, :post, fn _url, _body, _opts ->
       {:ok, %{status: 200, body: Jason.encode!(%{"data" => "mock_response"})}}
     end)
 
