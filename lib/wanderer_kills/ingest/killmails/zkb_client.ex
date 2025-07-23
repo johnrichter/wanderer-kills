@@ -317,34 +317,37 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
   # Shared function for fetching killmails by entity type
   defp fetch_entity_killmails(entity_type, entity_id) do
     url = "#{base_url()}/#{entity_type}/#{entity_id}/"
+    operation_atom = get_operation_atom(entity_type)
+    request_opts = build_entity_request_opts(operation_atom)
 
-    request_opts =
-      [params: [no_items: true]]
+    http_client().get_zkb(url, [], request_opts)
+    |> handle_entity_response(entity_type, entity_id, operation_atom)
+  end
 
-    operation_atom =
-      case entity_type do
-        "systemID" -> :fetch_system_killmails
-        "characterID" -> :fetch_character_killmails
-        "corporationID" -> :fetch_corporation_killmails
-        "allianceID" -> :fetch_alliance_killmails
-        _ -> :fetch_unknown_killmails
-      end
+  # Extract operation atom mapping to reduce complexity
+  defp get_operation_atom(entity_type) do
+    case entity_type do
+      "systemID" -> :fetch_system_killmails
+      "characterID" -> :fetch_character_killmails
+      "corporationID" -> :fetch_corporation_killmails
+      "allianceID" -> :fetch_alliance_killmails
+      _ -> :fetch_unknown_killmails
+    end
+  end
 
-    request_opts = Keyword.put(request_opts, :operation, operation_atom)
+  # Build request options for entity requests
+  defp build_entity_request_opts(operation_atom) do
+    [params: [no_items: true], operation: operation_atom]
+  end
 
-    # Make request using injected HTTP client
-    case http_client().get_zkb(url, [], request_opts) do
+  # Handle response from entity killmail requests
+  defp handle_entity_response(response, entity_type, entity_id, operation_atom) do
+    case response do
       {:ok, response} ->
         {:ok, response.body}
 
       {:error, %Error{type: :rate_limit} = error} ->
-        Logger.warning("Rate limit exceeded for zkillboard",
-          entity_type: entity_type,
-          entity_id: entity_id,
-          operation: operation_atom,
-          error: error
-        )
-
+        log_rate_limit_error(entity_type, entity_id, operation_atom, error)
         {:error, error}
 
       {:error, %Error{} = error} ->
@@ -353,6 +356,16 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
       {:error, reason} ->
         {:error, reason}
     end
+  end
+
+  # Extract rate limit logging to reduce complexity
+  defp log_rate_limit_error(entity_type, entity_id, operation_atom, error) do
+    Logger.warning("Rate limit exceeded for zkillboard",
+      entity_type: entity_type,
+      entity_id: entity_id,
+      operation: operation_atom,
+      error: error
+    )
   end
 
   @doc """
