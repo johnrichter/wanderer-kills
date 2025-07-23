@@ -57,7 +57,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
   alias WandererKills.Core.Cache
   alias WandererKills.Core.Observability.Telemetry
   alias WandererKills.Core.Support.Error
-  alias WandererKills.Http.Client, as: HttpClient
+  alias WandererKills.Http.Client
 
   # Compile-time configuration
   @zkb_timeout_ms Application.compile_env(:wanderer_kills, [:zkb, :request_timeout_ms], 15_000)
@@ -93,13 +93,16 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
     request_opts = Keyword.put(request_opts, :operation, :fetch_killmail)
 
     # Make request using injected HTTP client
-    case HttpClient.get_zkb(url, [], request_opts) do
+    case http_client().get_zkb(url, [], request_opts) do
       {:ok, response} ->
         parsed = response.body
         handle_killmail_response(parsed, killmail_id)
 
       {:error, %Error{} = error} ->
         handle_killmail_error(error, killmail_id)
+        
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 
@@ -216,13 +219,16 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
       |> Keyword.put(:operation, :fetch_system_killmails)
 
     # Make request using injected HTTP client
-    case HttpClient.get_zkb(url, [], request_opts) do
+    case http_client().get_zkb(url, [], request_opts) do
       {:ok, response} ->
         parsed = response.body
         handle_system_killmails_response(parsed, system_id)
 
       {:error, %Error{} = error} ->
         handle_system_killmails_error(error, system_id)
+        
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 
@@ -327,7 +333,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
     request_opts = Keyword.put(request_opts, :operation, operation_atom)
 
     # Make request using injected HTTP client
-    case HttpClient.get_zkb(url, [], request_opts) do
+    case http_client().get_zkb(url, [], request_opts) do
       {:ok, response} ->
         {:ok, response.body}
 
@@ -343,6 +349,9 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
 
       {:error, %Error{} = error} ->
         {:error, error}
+        
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 
@@ -358,7 +367,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
 
     request_opts = Keyword.put(request_opts, :operation, :fetch_system_killmails_esi)
 
-    case HttpClient.get_zkb(url, [], request_opts) do
+    case http_client().get_zkb(url, [], request_opts) do
       {:ok, response} -> {:ok, response.body}
       {:error, reason} -> {:error, reason}
     end
@@ -402,7 +411,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
 
     request_opts = Keyword.put(request_opts, :operation, :get_system_killmail_count)
 
-    case HttpClient.get_zkb(url, [], request_opts) do
+    case http_client().get_zkb(url, [], request_opts) do
       {:ok, response} ->
         case response.body do
           data when is_list(data) ->
@@ -435,6 +444,16 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
             {:error, error_reason}
         end
 
+      {:error, %Error{} = error} ->
+        Logger.error("Failed to fetch system killmail count from ZKB",
+          system_id: system_id,
+          operation: :get_system_killmail_count,
+          error: error,
+          step: :error
+        )
+
+        {:error, error}
+        
       {:error, reason} ->
         Logger.error("Failed to fetch system killmail count from ZKB",
           system_id: system_id,
@@ -486,7 +505,7 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
 
     request_opts = Keyword.put(request_opts, :operation, :fetch_active_systems)
 
-    case HttpClient.get_zkb(url, [], request_opts) do
+    case http_client().get_zkb(url, [], request_opts) do
       {:ok, response} ->
         case response.body do
           systems when is_list(systems) ->
@@ -501,6 +520,9 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
              )}
         end
 
+      {:error, %Error{} = error} ->
+        {:error, error}
+        
       {:error, reason} ->
         {:error, reason}
     end
@@ -693,12 +715,15 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
       date: date
     )
 
-    case HttpClient.get_zkb(url, [], timeout: @zkb_timeout_ms) do
+    case http_client().get_zkb(url, [], timeout: @zkb_timeout_ms) do
       {:ok, %{body: body}} ->
         handle_history_response(body, date)
 
+      {:error, %Error{} = error} ->
+        handle_history_error(error, date)
+        
       {:error, reason} ->
-        handle_history_error(reason, date)
+        {:error, reason}
     end
   end
 
@@ -750,5 +775,10 @@ defmodule WandererKills.Ingest.Killmails.ZkbClient do
     )
 
     {:error, reason}
+  end
+
+  # Get the configured HTTP client implementation
+  defp http_client do
+    Application.get_env(:wanderer_kills, :http, [])[:client] || Client
   end
 end

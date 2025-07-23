@@ -489,12 +489,13 @@ defmodule WandererKills.Core.Cache do
         _ -> []
       end
 
-    updated_killmails =
-      current_killmails
-      |> MapSet.new()
-      |> MapSet.put(killmail_id)
-      |> MapSet.to_list()
-
-    put(:systems, "killmails:#{system_id}", updated_killmails)
+    # Check if killmail already exists to avoid duplicates
+    if killmail_id in current_killmails do
+      put(:systems, "killmails:#{system_id}", current_killmails)
+    else
+      # Prepend new killmail to maintain reverse chronological order
+      updated_killmails = [killmail_id | current_killmails]
+      put(:systems, "killmails:#{system_id}", updated_killmails)
+    end
   end
 end

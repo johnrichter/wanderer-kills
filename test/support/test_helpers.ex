@@ -12,7 +12,6 @@ defmodule WandererKills.TestHelpers do
   import ExUnit.Assertions, only: [assert: 2]
 
   alias WandererKills.Http.ClientMock
-  alias WandererKills.Ingest.Esi.ClientMock, as: EsiClientMock
   alias WandererKills.TestFactory
 
   # ============================================================================
