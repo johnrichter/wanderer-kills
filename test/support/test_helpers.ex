@@ -211,13 +211,36 @@ defmodule WandererKills.TestHelpers do
 
     # ESI and ZKB specific stubs
     Mox.stub(ClientMock, :get_esi, fn url, _headers, _opts ->
-      # Reuse the same logic as get
-      ClientMock.get(url, [], [])
+      # ESI mock logic (similar to get logic)
+      cond do
+        String.contains?(url, "esi.test.local") ->
+          {:ok, %{status: 200, body: Jason.encode!(%{"name" => "Test Entity"})}}
+
+        true ->
+          {:ok, %{status: 200, body: Jason.encode!(%{"data" => "mock_esi_response"})}}
+      end
     end)
 
     Mox.stub(ClientMock, :get_zkb, fn url, _headers, _opts ->
-      # Reuse the same logic as get_with_rate_limit
-      ClientMock.get_with_rate_limit(url, [], [])
+      # ZKB mock logic (similar to get_with_rate_limit logic)
+      cond do
+        String.contains?(url, "zkillboard.com/api/killID") ->
+          killmail_id = extract_killmail_id_from_url(url)
+
+          case killmail_id do
+            nil ->
+              {:ok, %{status: 200, body: Jason.encode!([])}}
+
+            id ->
+              {:ok, %{status: 200, body: Jason.encode!([build_test_killmail(id)])}}
+          end
+
+        String.contains?(url, "redisq.zkillboard.com") ->
+          {:ok, %{status: 200, body: Jason.encode!(%{package: nil})}}
+
+        true ->
+          {:ok, %{status: 200, body: Jason.encode!([])}}
+      end
     end)
 
     # ESI client mocks - simple default implementations
@@ -368,6 +391,23 @@ defmodule WandererKills.TestHelpers do
       5 -> Mox.expect(mock_module, function_name, fn _, _, _, _, _ -> return_value end)
       _ -> raise ArgumentError, "expect_mock/4 only supports arities 0-5"
     end
+  end
+
+  # ============================================================================
+  # Mock Helper Functions
+  # ============================================================================
+
+  # Extracts killmail ID from a ZKB API URL.
+  defp extract_killmail_id_from_url(url) do
+    case Regex.run(~r/killID\/(\d+)/, url) do
+      [_, id_str] -> String.to_integer(id_str)
+      _ -> nil
+    end
+  end
+
+  # Builds a test killmail for mocking purposes.
+  defp build_test_killmail(killmail_id) do
+    TestFactory.build_killmail(killmail_id)
   end
 
   # ============================================================================
