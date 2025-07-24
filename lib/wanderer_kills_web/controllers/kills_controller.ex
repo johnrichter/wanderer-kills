@@ -94,6 +94,40 @@ defmodule WandererKillsWeb.KillsController do
     end
   end
 
+  operation(:bulk,
+    summary: "Fetch kills for multiple systems",
+    description: "Fetches killmail data for multiple systems with optional time filtering",
+    request_body:
+      {"Request body", "application/json",
+       %OpenApiSpex.Schema{
+         type: :object,
+         properties: %{
+           system_ids: %OpenApiSpex.Schema{
+             type: :array,
+             items: %OpenApiSpex.Schema{type: :integer},
+             description: "List of EVE Online system IDs",
+             example: [30_000_142, 30_000_144]
+           },
+           since_hours: %OpenApiSpex.Schema{
+             type: :integer,
+             description: "Fetch kills from the last N hours",
+             example: 24
+           },
+           limit: %OpenApiSpex.Schema{
+             type: :integer,
+             description: "Maximum number of kills to return per system",
+             example: 100
+           }
+         },
+         required: [:system_ids]
+       }},
+    responses: %{
+      200 => {"Success", "application/json", WandererKillsWeb.Schemas.BulkKillsResponse},
+      400 => {"Invalid parameters", "application/json", WandererKillsWeb.Schemas.Error},
+      500 => {"Server error", "application/json", WandererKillsWeb.Schemas.Error}
+    }
+  )
+
   @doc """
   Fetches kills for multiple systems.
 
@@ -137,6 +171,24 @@ defmodule WandererKillsWeb.KillsController do
     end
   end
 
+  operation(:cached,
+    summary: "Get cached kills for a system",
+    description: "Returns cached killmail data for a specific system",
+    parameters: [
+      system_id: [
+        in: :path,
+        description: "EVE Online system ID",
+        type: :integer,
+        required: true,
+        example: 30_000_142
+      ]
+    ],
+    responses: %{
+      200 => {"Success", "application/json", WandererKillsWeb.Schemas.KillsResponse},
+      400 => {"Invalid parameters", "application/json", WandererKillsWeb.Schemas.Error}
+    }
+  )
+
   @doc """
   Returns cached kills for a system.
 
@@ -156,6 +208,25 @@ defmodule WandererKillsWeb.KillsController do
         render_error(conn, 400, "Invalid system ID format", "INVALID_SYSTEM_ID")
     end
   end
+
+  operation(:show,
+    summary: "Get a specific killmail",
+    description: "Returns detailed information about a specific killmail",
+    parameters: [
+      killmail_id: [
+        in: :path,
+        description: "Killmail ID",
+        type: :integer,
+        required: true,
+        example: 123_456_789
+      ]
+    ],
+    responses: %{
+      200 => {"Success", "application/json", WandererKillsWeb.Schemas.KillmailResponse},
+      400 => {"Invalid parameters", "application/json", WandererKillsWeb.Schemas.Error},
+      404 => {"Killmail not found", "application/json", WandererKillsWeb.Schemas.Error}
+    }
+  )
 
   @doc """
   Shows a specific killmail by ID.
@@ -180,6 +251,24 @@ defmodule WandererKillsWeb.KillsController do
         render_error(conn, 400, "Invalid killmail ID format", "INVALID_KILLMAIL_ID")
     end
   end
+
+  operation(:count,
+    summary: "Get kill count for a system",
+    description: "Returns the total number of kills for a specific system",
+    parameters: [
+      system_id: [
+        in: :path,
+        description: "EVE Online system ID",
+        type: :integer,
+        required: true,
+        example: 30_000_142
+      ]
+    ],
+    responses: %{
+      200 => {"Success", "application/json", WandererKillsWeb.Schemas.KillCountResponse},
+      400 => {"Invalid parameters", "application/json", WandererKillsWeb.Schemas.Error}
+    }
+  )
 
   @doc """
   Returns kill count for a system.
@@ -206,6 +295,14 @@ defmodule WandererKillsWeb.KillsController do
         render_error(conn, 400, "Invalid system ID format", "INVALID_SYSTEM_ID")
     end
   end
+
+  operation(:not_found,
+    summary: "Handle undefined API routes",
+    description: "Returns a 404 error for undefined API routes",
+    responses: %{
+      404 => {"Not Found", "application/json", WandererKillsWeb.Schemas.Error}
+    }
+  )
 
   @doc """
   Handles undefined API routes.

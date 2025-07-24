@@ -9,9 +9,50 @@ defmodule WandererKillsWeb.SubscriptionController do
   """
 
   use WandererKillsWeb, :controller
+  use OpenApiSpex.ControllerSpecs
 
   alias WandererKills.Core.Support.Error
   alias WandererKills.Subs.SimpleSubscriptionManager
+
+  operation(:create,
+    summary: "Create webhook subscription",
+    description: "Create a new webhook subscription for killmail notifications",
+    request_body:
+      {"Request body", "application/json",
+       %OpenApiSpex.Schema{
+         type: :object,
+         properties: %{
+           subscriber_id: %OpenApiSpex.Schema{
+             type: :string,
+             description: "Unique identifier for the subscriber",
+             example: "user123"
+           },
+           system_ids: %OpenApiSpex.Schema{
+             type: :array,
+             items: %OpenApiSpex.Schema{type: :integer},
+             description: "List of EVE Online system IDs",
+             example: [30_000_142, 30_000_143]
+           },
+           character_ids: %OpenApiSpex.Schema{
+             type: :array,
+             items: %OpenApiSpex.Schema{type: :integer},
+             description: "List of EVE Online character IDs",
+             example: [95_465_499, 90_379_338]
+           },
+           callback_url: %OpenApiSpex.Schema{
+             type: :string,
+             format: :uri,
+             description: "HTTP/HTTPS URL to receive webhook notifications",
+             example: "https://example.com/webhook"
+           }
+         },
+         required: [:subscriber_id, :callback_url]
+       }},
+    responses: %{
+      201 => {"Success", "application/json", WandererKillsWeb.Schemas.SubscriptionResponse},
+      400 => {"Invalid parameters", "application/json", WandererKillsWeb.Schemas.Error}
+    }
+  )
 
   @doc """
   Create a new webhook subscription.
@@ -63,6 +104,14 @@ defmodule WandererKillsWeb.SubscriptionController do
     end
   end
 
+  operation(:index,
+    summary: "List all subscriptions",
+    description: "Returns a list of all active webhook subscriptions",
+    responses: %{
+      200 => {"Success", "application/json", WandererKillsWeb.Schemas.SubscriptionListResponse}
+    }
+  )
+
   @doc """
   List all active subscriptions.
 
@@ -96,6 +145,14 @@ defmodule WandererKillsWeb.SubscriptionController do
     })
   end
 
+  operation(:stats,
+    summary: "Get subscription statistics",
+    description: "Returns aggregate information and statistics about subscriptions",
+    responses: %{
+      200 => {"Success", "application/json", WandererKillsWeb.Schemas.SubscriptionStatsResponse}
+    }
+  )
+
   @doc """
   Get subscription statistics.
 
@@ -110,6 +167,24 @@ defmodule WandererKillsWeb.SubscriptionController do
       data: stats
     })
   end
+
+  operation(:delete,
+    summary: "Delete subscriber subscriptions",
+    description: "Delete all subscriptions for a specific subscriber",
+    parameters: [
+      subscriber_id: [
+        in: :path,
+        description: "Subscriber ID to unsubscribe",
+        type: :string,
+        required: true,
+        example: "user123"
+      ]
+    ],
+    responses: %{
+      200 => {"Success", "application/json", WandererKillsWeb.Schemas.SubscriptionDeleteResponse},
+      400 => {"Partial failure", "application/json", WandererKillsWeb.Schemas.Error}
+    }
+  )
 
   @doc """
   Delete all subscriptions for a subscriber.

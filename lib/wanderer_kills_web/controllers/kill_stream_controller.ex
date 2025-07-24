@@ -130,6 +130,21 @@ defmodule WandererKillsWeb.KillStreamController do
     end
   end
 
+  operation(:cleanup,
+    summary: "Cleanup SSE connections (Debug)",
+    description: "Debug endpoint to cleanup dead SSE connections",
+    responses: %{
+      200 =>
+        {"Success", "application/json",
+         %OpenApiSpex.Schema{
+           type: :object,
+           properties: %{
+             message: %OpenApiSpex.Schema{type: :string}
+           }
+         }}
+    }
+  )
+
   @doc """
   Debug endpoint to cleanup dead SSE connections.
   """
@@ -137,6 +152,22 @@ defmodule WandererKillsWeb.KillStreamController do
     # With sse_phoenix_pubsub, connections are managed automatically
     json(conn, %{message: "SSE connections are managed automatically by sse_phoenix_pubsub"})
   end
+
+  operation(:stats,
+    summary: "Get SSE statistics (Debug)",
+    description: "Debug endpoint to get SSE connection statistics",
+    responses: %{
+      200 =>
+        {"Success", "application/json",
+         %OpenApiSpex.Schema{
+           type: :object,
+           properties: %{
+             message: %OpenApiSpex.Schema{type: :string},
+             pubsub_name: %OpenApiSpex.Schema{type: :string}
+           }
+         }}
+    }
+  )
 
   @doc """
   Debug endpoint to get SSE statistics.
@@ -148,6 +179,26 @@ defmodule WandererKillsWeb.KillStreamController do
       pubsub_name: WandererKills.PubSub
     })
   end
+
+  operation(:test_broadcast,
+    summary: "Test SSE broadcast (Debug)",
+    description: "Debug endpoint to test PubSub delivery to SSE connections",
+    responses: %{
+      200 =>
+        {"Success", "application/json",
+         %OpenApiSpex.Schema{
+           type: :object,
+           properties: %{
+             message: %OpenApiSpex.Schema{type: :string},
+             killmail_id: %OpenApiSpex.Schema{type: :integer},
+             topics: %OpenApiSpex.Schema{
+               type: :array,
+               items: %OpenApiSpex.Schema{type: :string}
+             }
+           }
+         }}
+    }
+  )
 
   @doc """
   Debug endpoint to test PubSub delivery to SSE connections.

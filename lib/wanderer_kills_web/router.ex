@@ -64,10 +64,10 @@ defmodule WandererKillsWeb.Router do
 
   # OpenAPI documentation
   scope "/api" do
-    pipe_through([:api])
+    pipe_through([:api, :open_api_spec])
 
-    # Temporarily use a simple controller to avoid OpenApiSpex issues in CI
-    get("/openapi", WandererKillsWeb.OpenApiController, :spec)
+    # OpenAPI spec endpoint using OpenApiSpex
+    get("/openapi", OpenApiSpex.Plug.RenderSpec, [])
   end
 
   # SSE streaming endpoint (separate pipeline for content-type handling)
