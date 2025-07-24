@@ -5,7 +5,7 @@ config :wanderer_kills, env: :prod
 
 # For production, configure the endpoint to load runtime configuration
 # Note: URL, port, and check_origin are now configured in runtime.exs via environment variables
-config :wanderer_kills, WandererKills.Api.Web.Endpoint, server: true
+config :wanderer_kills, WandererKillsWeb.Endpoint, server: true
 
 # Configure logger for production
 config :logger,
