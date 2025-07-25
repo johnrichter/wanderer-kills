@@ -150,7 +150,7 @@ defmodule WandererKills.TestHelpers do
     Mox.stub(ClientMock, :get, &mock_http_get/3)
     Mox.stub(ClientMock, :get_with_rate_limit, &mock_http_get_with_rate_limit/3)
 
-    Mox.stub(ClientMock, :post, fn _url, _body, _opts ->
+    Mox.stub(ClientMock, :post, fn _url, _body, _headers, _opts ->
       {:ok, %{status: 200, body: Jason.encode!(%{"data" => "mock_response"})}}
     end)
 

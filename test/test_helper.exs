@@ -1,22 +1,29 @@
 # Start ExUnit first
 ExUnit.start()
 
-# Ensure Mox is available first
-{:ok, _} = Application.ensure_all_started(:mox)
-
 # Start the application which will load all other dependencies
 {:ok, _} = Application.ensure_all_started(:wanderer_kills)
 
-# Define mocks
-Mox.defmock(WandererKills.Http.ClientMock,
-  for: WandererKills.Http.ClientBehaviour
-)
+# Ensure Mox is available and define mocks conditionally
+mox_available =
+  case Application.ensure_all_started(:mox) do
+    {:ok, _} ->
+      # Define mocks
+      Mox.defmock(WandererKills.Http.ClientMock,
+        for: WandererKills.Http.ClientBehaviour
+      )
 
-Mox.defmock(WandererKills.Ingest.Killmails.ZkbClient.Mock,
-  for: WandererKills.Ingest.Killmails.ZkbClientBehaviour
-)
+      Mox.defmock(WandererKills.Ingest.Killmails.ZkbClient.Mock,
+        for: WandererKills.Ingest.Killmails.ZkbClientBehaviour
+      )
 
-Mox.defmock(EsiClientMock, for: WandererKills.Ingest.ESI.ClientBehaviour)
+      Mox.defmock(EsiClientMock, for: WandererKills.Ingest.ESI.ClientBehaviour)
+      true
+
+    {:error, reason} ->
+      IO.puts("Warning: Failed to start mox: #{inspect(reason)}")
+      false
+  end
 
 # Application already started above
 

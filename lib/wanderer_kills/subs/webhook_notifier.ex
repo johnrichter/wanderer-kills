@@ -158,7 +158,7 @@ defmodule WandererKills.Subs.WebhookNotifier do
       {"User-Agent", "WandererKills/1.0"}
     ]
 
-    http_client().post(url, payload, headers: headers, timeout: @webhook_timeout)
+    http_client().post(url, payload, headers, timeout: @webhook_timeout)
   end
 
   defp validate_webhook_url(nil), do: {:error, :missing_url}

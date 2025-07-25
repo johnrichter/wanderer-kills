@@ -11,6 +11,8 @@ defmodule HttpMockTest do
     :ok
   end
 
+  @tag :skip_if_no_mox
+
   test "HTTP client mock implements the behaviour correctly" do
     # Set up the mock
     Mox.expect(ClientMock, :get, fn url, headers, opts ->
@@ -27,9 +29,10 @@ defmodule HttpMockTest do
       {:ok, %{status: 200, body: %{"rate_limited" => true}, headers: []}}
     end)
 
-    Mox.expect(ClientMock, :post, fn url, body, opts ->
+    Mox.expect(ClientMock, :post, fn url, body, headers, opts ->
       assert url == "https://example.com/post"
       assert body == %{"test" => "data"}
+      assert headers == []
       assert opts == []
       {:ok, %{status: 200, body: %{"posted" => true}, headers: []}}
     end)
@@ -63,6 +66,7 @@ defmodule HttpMockTest do
              ClientMock.post(
                "https://example.com/post",
                %{"test" => "data"},
+               [],
                []
              )
 

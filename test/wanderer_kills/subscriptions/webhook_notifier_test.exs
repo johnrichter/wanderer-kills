@@ -33,16 +33,16 @@ defmodule WandererKills.Subs.WebhookNotifierTest do
   describe "notify_webhook/4" do
     test "successfully sends webhook notification", %{subscription: subscription, kills: kills} do
       WandererKills.Http.ClientMock
-      |> expect(:post, fn url, body, opts ->
+      |> expect(:post, fn url, body, headers, opts ->
         assert url == "https://example.com/webhook"
         assert body[:type] == "killmail_update"
         assert body[:system_id] == 30_000_142
         assert body[:kills] == kills
 
         # Check headers are present without depending on order
-        headers = Map.new(opts[:headers])
-        assert headers["Content-Type"] == "application/json"
-        assert headers["User-Agent"] == "WandererKills/1.0"
+        headers_map = Map.new(headers)
+        assert headers_map["Content-Type"] == "application/json"
+        assert headers_map["User-Agent"] == "WandererKills/1.0"
 
         {:ok, %{status: 200, body: %{"success" => true}}}
       end)
@@ -60,7 +60,7 @@ defmodule WandererKills.Subs.WebhookNotifierTest do
       kills = [%{"killmail_id" => 123_456}]
 
       WandererKills.Http.ClientMock
-      |> expect(:post, fn _url, _body, _opts ->
+      |> expect(:post, fn _url, _body, _headers, _opts ->
         {:error, Error.http_error(:timeout, "Request timed out", true)}
       end)
 
@@ -110,16 +110,16 @@ defmodule WandererKills.Subs.WebhookNotifierTest do
   describe "notify_webhook_count/4" do
     test "successfully sends kill count notification", %{subscription: subscription} do
       WandererKills.Http.ClientMock
-      |> expect(:post, fn url, body, opts ->
+      |> expect(:post, fn url, body, headers, opts ->
         assert url == "https://example.com/webhook"
         assert body[:type] == "killmail_count_update"
         assert body[:system_id] == 30_000_142
         assert body[:count] == 42
 
         # Check headers are present without depending on order
-        headers = Map.new(opts[:headers])
-        assert headers["Content-Type"] == "application/json"
-        assert headers["User-Agent"] == "WandererKills/1.0"
+        headers_map = Map.new(headers)
+        assert headers_map["Content-Type"] == "application/json"
+        assert headers_map["User-Agent"] == "WandererKills/1.0"
 
         {:ok, %{status: 200, body: %{"success" => true}}}
       end)
@@ -135,7 +135,7 @@ defmodule WandererKills.Subs.WebhookNotifierTest do
 
     test "handles kill count notification failure", %{subscription: subscription} do
       WandererKills.Http.ClientMock
-      |> expect(:post, fn _url, _body, _opts ->
+      |> expect(:post, fn _url, _body, _headers, _opts ->
         {:error, Error.http_error(:server_error, "Internal server error", true)}
       end)
 
@@ -162,7 +162,7 @@ defmodule WandererKills.Subs.WebhookNotifierTest do
       ]
 
       WandererKills.Http.ClientMock
-      |> expect(:post, fn _url, body, _opts ->
+      |> expect(:post, fn _url, body, _headers, _opts ->
         # Verify payload structure
         assert Map.has_key?(body, :type)
         assert Map.has_key?(body, :timestamp)
@@ -184,7 +184,7 @@ defmodule WandererKills.Subs.WebhookNotifierTest do
 
     test "includes timestamp in ISO8601 format", %{subscription: subscription} do
       WandererKills.Http.ClientMock
-      |> expect(:post, fn _url, body, _opts ->
+      |> expect(:post, fn _url, body, _headers, _opts ->
         timestamp = body[:timestamp]
         assert is_binary(timestamp)
         # Should be parseable as DateTime
@@ -206,7 +206,7 @@ defmodule WandererKills.Subs.WebhookNotifierTest do
   describe "HTTP client options" do
     test "uses appropriate timeout for webhook requests", %{subscription: subscription} do
       WandererKills.Http.ClientMock
-      |> expect(:post, fn _url, _body, opts ->
+      |> expect(:post, fn _url, _body, _headers, opts ->
         # Should have a reasonable timeout
         assert opts[:timeout] >= 5000
 

@@ -84,7 +84,7 @@ defmodule WandererKills.TestContexts do
       {:ok, %{status: 200, body: "{}", headers: []}}
     end
 
-    def post(_url, _body, _opts \\ []) do
+    def post(_url, _body, _headers \\ [], _opts \\ []) do
       {:ok, %{status: 200, body: "{}", headers: []}}
     end
 
