@@ -45,7 +45,7 @@ jobs:
       - name: Generate current OpenAPI spec
         run: |
           # Try generating spec directly first (more reliable for CI)
-          echo "Attempting to generate OpenAPI spec directly..."
+          echo "🔧 Attempting to generate OpenAPI spec directly..."
           if MIX_ENV=dev mix openapi.gen --output current-spec.json; then
             echo "✓ OpenAPI spec generated successfully using direct method"
           else
