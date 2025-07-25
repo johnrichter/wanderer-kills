@@ -463,19 +463,6 @@ defmodule WandererKills.Core.Observability.Metrics do
     end
   end
 
-  # Function count_by_prefix/3 removed - was only used by emit_aggregated_metrics/1
-  # defp count_by_prefix(counters, prefix, contains \\ nil) do
-  #   counters
-  #   |> Enum.filter(fn {key, _} ->
-  #     key_str = Atom.to_string(key)
-  #     starts_with = String.starts_with?(key_str, prefix)
-  #     contains_match = is_nil(contains) or String.contains?(key_str, contains)
-  #     starts_with and contains_match
-  #   end)
-  #   |> Enum.map(fn {_, value} -> value end)
-  #   |> Enum.sum()
-  # end
-
   # ============================================================================
   # Parser Compatibility Functions
   # ============================================================================
@@ -1071,35 +1058,6 @@ defmodule WandererKills.Core.Observability.Metrics do
     end
   end
 
-  # Function emit_aggregated_metrics/1 removed - was unused
-  # defp emit_aggregated_metrics(state) do
-  #   # Emit system-wide metrics
-  #   uptime_seconds = DateTime.diff(DateTime.utc_now(), state.start_time)
-  #
-  #   # HTTP metrics
-  #   http_total = count_by_prefix(state.counters, "http_")
-  #   http_success = count_by_prefix(state.counters, "http_", "status_2")
-  #
-  #   http_errors =
-  #     count_by_prefix(state.counters, "http_", "status_4") +
-  #       count_by_prefix(state.counters, "http_", "status_5")
-  #
-  #   :telemetry.execute(
-  #     [:wanderer_kills, :metrics, :summary],
-  #     %{
-  #       http_requests_total: http_total,
-  #       http_success_rate: calculate_success_rate(http_success, http_total),
-  #       http_error_rate: calculate_percentage(http_errors, http_total),
-  #       killmails_processed: Map.get(state.counters, :killmail_total, 0),
-  #       killmails_stored: Map.get(state.counters, :killmail_stored, 0),
-  #       killmails_skipped: Map.get(state.counters, :killmail_skipped, 0),
-  #       killmails_failed: Map.get(state.counters, :killmail_failed, 0),
-  #       uptime_seconds: uptime_seconds
-  #     },
-  #     %{timestamp: Utils.now_iso8601()}
-  #   )
-  # end
-
   # API tracking functions (from api_tracker.ex)
   defp attach_telemetry_handlers do
     :telemetry.attach_many(
@@ -1288,12 +1246,61 @@ defmodule WandererKills.Core.Observability.Metrics do
   end
 
   defp reconcile_websocket_connection_stats(state) do
-    # TODO: Implement reconciliation of WebSocket connection stats
-    # This should check actual WebSocket connections against stored metrics
-    # and update counters to reflect real connection state
-    # For now, just return the state as-is
-    # and reconcile the counters
-    state
+    try do
+      # Get actual monitored connections from HeartbeatMonitor
+      heartbeat_stats = WandererKillsWeb.Channels.HeartbeatMonitor.get_stats()
+      actual_connections = heartbeat_stats.monitored_connections
+
+      # Get tracked connection count from our metrics
+      current_ws_stats = state.websocket_stats
+      tracked_active = current_ws_stats.connections.active
+
+      # Check for discrepancies
+      if actual_connections != tracked_active do
+        Logger.warning("[Metrics] WebSocket connection reconciliation found discrepancy",
+          tracked: tracked_active,
+          actual: actual_connections,
+          difference: actual_connections - tracked_active
+        )
+
+        # Emit telemetry for monitoring
+        :telemetry.execute(
+          [:wanderer_kills, :websocket, :reconciliation],
+          %{
+            tracked_connections: tracked_active,
+            actual_connections: actual_connections,
+            discrepancy: actual_connections - tracked_active
+          },
+          %{source: :heartbeat_monitor}
+        )
+
+        # Update the active connection count to match reality
+        updated_connections =
+          put_in(
+            current_ws_stats.connections.active,
+            actual_connections
+          )
+
+        updated_ws_stats = %{current_ws_stats | connections: updated_connections}
+
+        # Update ETS table with corrected stats
+        :ets.insert(EtsOwner.wanderer_kills_stats_table(), {:websocket_stats, updated_ws_stats})
+
+        %{state | websocket_stats: updated_ws_stats}
+      else
+        # Connections are in sync
+        state
+      end
+    rescue
+      error ->
+        Logger.error("[Metrics] Failed to reconcile WebSocket connections",
+          error: inspect(error),
+          stacktrace: __STACKTRACE__
+        )
+
+        # Return original state on error to avoid crashes
+        state
+    end
   end
 
   # Safe metric atom creation with pattern validation to prevent atom table exhaustion

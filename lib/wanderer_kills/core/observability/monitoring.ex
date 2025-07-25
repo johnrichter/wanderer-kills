@@ -498,6 +498,19 @@ defmodule WandererKills.Core.Observability.Monitoring do
     Process.send_after(self(), :log_parser_summary, @summary_interval)
   end
 
+  @spec log_status_report(map()) :: :ok
+  defp log_status_report(unified_status) do
+    Logger.info("""
+    [Monitoring] Status Report:
+    System - Memory: #{unified_status.system[:memory_mb]}MB, Processes: #{unified_status.system[:process_count]}
+    WebSocket - Active: #{unified_status.websocket[:active_connections]}, Total: #{unified_status.websocket[:total_connections]}
+    Processing - Queued: #{unified_status.processing[:queued]}, Processing: #{unified_status.processing[:processing]}
+    Storage - Cached: #{unified_status.storage[:cached_items]}, Total Storage: #{unified_status.storage[:total_storage_mb]}MB
+    API - Requests/min: #{unified_status.api[:requests_per_minute]}, Avg Response: #{unified_status.api[:avg_response_time]}ms
+    Parser - Stored: #{unified_status.parser_stats[:stored]}, Skipped: #{unified_status.parser_stats[:skipped]}, Failed: #{unified_status.parser_stats[:failed]}
+    """)
+  end
+
   # Health and metrics building functions removed - now delegated to Health module
 
   @spec build_unified_status(state()) :: map()
