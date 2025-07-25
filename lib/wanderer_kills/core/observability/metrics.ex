@@ -592,13 +592,19 @@ defmodule WandererKills.Core.Observability.Metrics do
       Map.merge(metadata, %{service: service, method: method})
     )
 
-    # Also track as API request
-    track_api_request(service,
+    # Track API request directly (avoid double-casting)
+    api_metric = %{
+      timestamp: System.monotonic_time(:millisecond),
+      service: service,
       endpoint: Map.get(metadata, :url),
       duration_ms: duration_ms,
       status_code: status_code,
       error: status_code >= 400
-    )
+    }
+
+    # Update state with API request tracking directly
+    key = {api_metric.service, api_metric.timestamp, :rand.uniform(1_000_000)}
+    :ets.insert(@table_name, {key, api_metric})
 
     # Update counters
     status_class = div(status_code, 100)

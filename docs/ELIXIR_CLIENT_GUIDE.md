@@ -421,12 +421,15 @@ defmodule MyApp.ConnectionPool do
   """
   
   def child_spec(_opts) do
+    base_uri = URI.parse(base_url())
+    port = base_uri.port || get_default_port(base_uri.scheme)
+    
     Finch.child_spec(
       name: __MODULE__,
       pools: %{
         default: [size: 10, count: 1],
         # Specific pool for WandererKills API
-        {URI.parse(base_url()).host, 4004} => [
+        {base_uri.host, port} => [
           size: 5,
           count: 1,
           conn_opts: [keepalive: :timer.minutes(5)]
@@ -453,6 +456,10 @@ defmodule MyApp.ConnectionPool do
   defp base_url do
     Application.get_env(:my_app, [:wanderer_kills, :base_url])
   end
+  
+  defp get_default_port("http"), do: 80
+  defp get_default_port("https"), do: 443
+  defp get_default_port(_), do: 80
 end
 ```
 

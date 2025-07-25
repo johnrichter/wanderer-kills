@@ -68,11 +68,25 @@ defmodule WandererKills.Core.Observability.Monitoring do
   # ============================================================================
 
   @doc """
-  Generates and logs a comprehensive status report immediately.
+  Generates and logs a comprehensive status report immediately (asynchronous).
+
+  Note: This function uses GenServer.cast which is asynchronous and does not 
+  guarantee message delivery. Use report_status_now_sync/1 if you need 
+  synchronous delivery with timeout.
   """
   @spec report_status_now() :: :ok
   def report_status_now do
     GenServer.cast(__MODULE__, :report_now)
+  end
+
+  @doc """
+  Generates and logs a comprehensive status report immediately (synchronous).
+
+  This ensures the message is received and handled, but may block the caller.
+  """
+  @spec report_status_now_sync(timeout()) :: :ok
+  def report_status_now_sync(timeout \\ 5000) do
+    GenServer.call(__MODULE__, :report_now, timeout)
   end
 
   @doc """
@@ -393,6 +407,14 @@ defmodule WandererKills.Core.Observability.Monitoring do
     # Build unified status structure expected by Dashboard
     unified_status = build_unified_status(state)
     {:reply, unified_status, state}
+  end
+
+  @impl true
+  def handle_call(:report_now, _from, state) do
+    # Generate and log comprehensive status report immediately
+    unified_status = build_unified_status(state)
+    log_status_report(unified_status)
+    {:reply, :ok, state}
   end
 
   @impl true

@@ -51,19 +51,10 @@ defmodule WandererKills.Dashboard do
     # Gather all status information
     status = Monitoring.get_unified_status()
 
-    # === FORCE CODE RELOAD CHECK ===
-    # This message should appear if new code is running
-    Logger.error("=== DASHBOARD NEW CODE ACTIVE === V3.0 ===")
-    IO.puts("=== DASHBOARD NEW CODE ACTIVE === V3.0 ===")
-
     # Application metrics from unified status
     memory_bytes = get_in(status, [:system, :memory, :total]) || 0
     memory_mb = if memory_bytes > 0, do: Float.round(memory_bytes / 1024 / 1024, 2), else: 0.0
     process_count = get_in(status, [:system, :processes, :count]) || 0
-
-    Logger.error(
-      "=== NEW CODE - memory_bytes: #{memory_bytes}, memory_mb: #{memory_mb}, processes: #{process_count} ==="
-    )
 
     app_health = %{
       status: "healthy",
@@ -133,15 +124,6 @@ defmodule WandererKills.Dashboard do
       redisq_stats: redisq_stats,
       historical_stats: historical_stats
     }
-
-    # Debug the final data structure before returning it
-    IO.puts(
-      "[DASHBOARD DATA] Final data - health.application.metrics: #{inspect(data.health.application.metrics)}"
-    )
-
-    IO.puts(
-      "[DASHBOARD DATA] Final data - health.cache.metrics: #{inspect(data.health.cache.metrics)}"
-    )
 
     {:ok, data}
   rescue

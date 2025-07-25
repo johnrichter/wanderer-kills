@@ -30,11 +30,13 @@ defmodule WandererKills.Application do
 
   @impl true
   def start(_type, _args) do
+    # 0) Validate feature flag configuration
+    validate_feature_flags!()
+
     # 1) Initialize ETS for our unified KillmailStore
     KillmailStore.init_tables!()
 
     # 2) Attach telemetry handlers
-    # NOTE: Batch telemetry handlers disabled due to telemetry API changes
     # Telemetry.attach_batch_handlers()
 
     # 3) Build children list
@@ -94,10 +96,10 @@ defmodule WandererKills.Application do
       [
         {WandererKills.Ingest.SmartRateLimiter,
          Application.get_env(:wanderer_kills, :smart_rate_limiter, [])}
-      ] ++ maybe_additional_rate_limiting_children()
+      ] ++ maybe_add_request_coalescer_child()
   end
 
-  defp maybe_additional_rate_limiting_children do
+  defp maybe_add_request_coalescer_child do
     features = Application.get_env(:wanderer_kills, :features, [])
 
     []
@@ -222,5 +224,33 @@ defmodule WandererKills.Application do
 
   defp handle_task_start_result({:error, reason}) do
     Logger.error("Failed to start ship type update task: #{inspect(reason)}")
+  end
+
+  # Validate feature flag configuration to prevent invalid setups
+  defp validate_feature_flags! do
+    features = Application.get_env(:wanderer_kills, :features, [])
+
+    request_coalescing = features[:request_coalescing]
+    smart_rate_limiting = features[:smart_rate_limiting]
+
+    if request_coalescing == true and smart_rate_limiting == false do
+      raise """
+      Invalid feature flag configuration detected!
+
+      Request coalescing is enabled but smart rate limiting is disabled.
+      Request coalescing depends on smart rate limiting to function properly.
+
+      Please ensure both features are enabled together:
+      config :wanderer_kills, :features,
+        request_coalescing: true,
+        smart_rate_limiting: true
+
+      Or disable request coalescing:
+      config :wanderer_kills, :features,
+        request_coalescing: false
+      """
+    end
+
+    :ok
   end
 end

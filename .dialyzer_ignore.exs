@@ -13,5 +13,4 @@
   # Transformations
   ~r/lib\/wanderer_kills\/ingest\/killmails\/transformations\.ex:423/,
   
-  # Unified processor
 ]

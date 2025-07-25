@@ -287,13 +287,23 @@ defmodule WandererKills.Core.Cache do
   """
   @spec clear_namespace(namespace()) :: :ok
   def clear_namespace(namespace) when is_atom(namespace) do
-    # Use Cachex.stream for Cachex adapter
-    stream = Cachex.stream(@cache_name, [])
+    case @cache_adapter do
+      Cachex ->
+        # Use Cachex.stream for Cachex adapter
+        stream = Cachex.stream(@cache_name, [])
 
-    stream
-    |> Stream.filter(fn {key, _} -> String.starts_with?(key, "#{namespace}:") end)
-    |> Stream.each(fn {key, _} -> Cachex.del(@cache_name, key) end)
-    |> Stream.run()
+        stream
+        |> Stream.filter(fn {key, _} -> String.starts_with?(key, "#{namespace}:") end)
+        |> Stream.each(fn {key, _} -> Cachex.del(@cache_name, key) end)
+        |> Stream.run()
+
+      _ ->
+        # For other adapters, iterate through namespaced keys
+        # This is a fallback that may not be as efficient
+        Logger.warning(
+          "clear_namespace may not be fully supported for adapter: #{@cache_adapter}"
+        )
+    end
 
     :ok
   end
@@ -352,9 +362,21 @@ defmodule WandererKills.Core.Cache do
   """
   @spec namespace_stats(namespace()) :: map()
   def namespace_stats(namespace) when is_atom(namespace) do
-    # Use Cachex.stream for Cachex adapter
-    stream = Cachex.stream(@cache_name, [])
-    {count, total_size} = calculate_cachex_namespace_stats(stream, namespace)
+    {count, total_size} =
+      case @cache_adapter do
+        Cachex ->
+          # Use Cachex.stream for Cachex adapter
+          stream = Cachex.stream(@cache_name, [])
+          calculate_cachex_namespace_stats(stream, namespace)
+
+        _ ->
+          # For other adapters, return basic stats
+          Logger.warning(
+            "namespace_stats may not be fully supported for adapter: #{@cache_adapter}"
+          )
+
+          {0, 0}
+      end
 
     %{
       namespace: namespace,

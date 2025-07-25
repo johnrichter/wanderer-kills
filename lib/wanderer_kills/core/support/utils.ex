@@ -138,7 +138,7 @@ defmodule WandererKills.Core.Support.Utils do
         if DateTime.compare(km_dt, cutoff_dt) == :lt do
           :older
         else
-          km_with_time = Map.put(km, "kill_time", km_dt)
+          km_with_time = Map.put(km, "killmail_time", km_dt)
           {:ok, {km_with_time, km_dt}}
         end
 

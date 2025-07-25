@@ -109,13 +109,18 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
 
     case validate_merge_data(esi_data, zkb_section) do
       :ok ->
-        merged =
+        merged_data =
           esi_data
           |> Transformations.normalize_field_names()
           |> Map.put("zkb", zkb_section)
-          |> ensure_kill_time()
 
-        {:ok, merged}
+        case ensure_kill_time(merged_data) do
+          {:ok, merged} ->
+            {:ok, merged}
+
+          {:error, reason} ->
+            {:error, reason}
+        end
 
       {:error, reason} ->
         {:error, reason}
@@ -268,13 +273,13 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
   # ============================================================================
 
   defp parse_and_validate_time(killmail) do
-    kill_time = killmail["kill_time"] || killmail["killmail_time"]
+    killmail_time = killmail["kill_time"] || killmail["killmail_time"]
 
-    case kill_time do
+    case killmail_time do
       time when is_binary(time) ->
         case DateTime.from_iso8601(time) do
           {:ok, _parsed_time, _} ->
-            {:ok, Map.put(killmail, "kill_time", time)}
+            {:ok, Map.put(killmail, "killmail_time", time)}
 
           {:error, _} ->
             {:error, Error.validation_error(:invalid_time_format, "Invalid time format")}
@@ -332,10 +337,13 @@ defmodule WandererKills.Ingest.Killmails.Pipeline.Validation do
         {:error, Error.killmail_error(:missing_kill_time, "Kill time not found after merge")}
 
       time ->
-        killmail
-        |> Map.put("kill_time", time)
-        # Normalize to kill_time
-        |> Map.delete("killmail_time")
+        updated_killmail =
+          killmail
+          |> Map.put("killmail_time", time)
+          # Remove old kill_time key
+          |> Map.delete("kill_time")
+
+        {:ok, updated_killmail}
     end
   end
 end

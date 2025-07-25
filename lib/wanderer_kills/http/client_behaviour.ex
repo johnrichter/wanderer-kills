@@ -12,7 +12,7 @@ defmodule WandererKills.Http.ClientBehaviour do
 
   @callback get(url, headers, options) :: response
   @callback get_with_rate_limit(url, headers, options) :: response
-  @callback post(url, body :: term(), options) :: response
+  @callback post(url, body :: term(), headers, options) :: response
   @callback get_esi(url, headers, options) :: response
   @callback get_zkb(url, headers, options) :: response
 end

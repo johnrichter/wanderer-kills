@@ -418,8 +418,6 @@ defmodule WandererKills.Core.Observability.Health do
 
   defp get_process_info do
     Process.list()
-    # Limit to top 10 processes
-    |> Enum.take(10)
     |> Enum.map(fn pid ->
       case Process.info(pid, [:registered_name, :memory, :message_queue_len]) do
         nil ->
@@ -436,6 +434,7 @@ defmodule WandererKills.Core.Observability.Health do
     end)
     |> Enum.reject(&is_nil/1)
     |> Enum.sort_by(& &1.memory_bytes, :desc)
+    |> Enum.take(10)
   end
 
   defp get_ets_info do

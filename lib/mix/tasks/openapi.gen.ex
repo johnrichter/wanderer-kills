@@ -26,8 +26,16 @@ defmodule Mix.Tasks.Openapi.Gen do
 
     # Start minimal required applications
     Mix.Task.run("loadpaths", [])
-    Application.ensure_all_started(:logger)
-    Application.ensure_all_started(:jason)
+
+    try do
+      Application.ensure_all_started(:logger)
+      Application.ensure_all_started(:jason)
+    rescue
+      error ->
+        Mix.shell().error("Failed to start required applications: #{inspect(error)}")
+        Mix.shell().error("Error details: #{Exception.message(error)}")
+        exit(1)
+    end
 
     # Load the application without starting the full supervision tree
     Mix.Task.run("compile", [])

@@ -138,111 +138,128 @@ defmodule WandererKills.TestHelpers do
     # Set mocks to global mode to allow calls from any process
     Mox.set_mox_global()
 
+    setup_http_client_mocks()
+    setup_esi_client_mocks()
+    setup_zkb_client_mocks()
+
+    :ok
+  end
+
+  defp setup_http_client_mocks do
     # HTTP client mocks - Core.Http.Behaviour implementations
-    Mox.stub(ClientMock, :get, fn url, _headers, _opts ->
-      cond do
-        String.contains?(url, "/universe/types/") ->
-          # Mock ESI ship type responses
-          type_id = url |> String.split("/") |> List.last() |> String.replace("/", "")
-
-          ship_data = %{
-            "type_id" => String.to_integer(type_id),
-            "name" => "Test Ship Type #{type_id}",
-            "group_id" => 25,
-            "category_id" => 6
-          }
-
-          {:ok, %{status: 200, body: Jason.encode!(ship_data)}}
-
-        String.contains?(url, "/universe/characters/") ->
-          # Mock ESI character responses
-          char_id = url |> String.split("/") |> Enum.at(-2)
-
-          char_data = %{
-            "character_id" => String.to_integer(char_id),
-            "name" => "Test Character #{char_id}",
-            "corporation_id" => 98_765
-          }
-
-          {:ok, %{status: 200, body: Jason.encode!(char_data)}}
-
-        String.contains?(url, "/universe/corporations/") ->
-          # Mock ESI corporation responses
-          corp_id = url |> String.split("/") |> Enum.at(-2)
-
-          corp_data = %{
-            "corporation_id" => String.to_integer(corp_id),
-            "name" => "Test Corporation #{corp_id}",
-            "alliance_id" => 54_321
-          }
-
-          {:ok, %{status: 200, body: Jason.encode!(corp_data)}}
-
-        true ->
-          {:ok, %{status: 200, body: Jason.encode!(%{"data" => "mock_response"})}}
-      end
-    end)
-
-    Mox.stub(ClientMock, :get_with_rate_limit, fn url, _headers, _opts ->
-      # Log the call for debugging if needed
-      # IO.inspect({:mock_http_call, url}, label: "HTTP Mock")
-
-      cond do
-        String.contains?(url, "characterID") ->
-          # Return empty list for character killmails
-          {:ok, %{status: 200, body: Jason.encode!([])}}
-
-        String.contains?(url, "systemID") ->
-          # Return empty list for system killmails
-          {:ok, %{status: 200, body: Jason.encode!([])}}
-
-        String.contains?(url, "zkb.test.local") ->
-          # Handle test-specific URLs
-          {:ok, %{status: 200, body: Jason.encode!([])}}
-
-        true ->
-          {:ok, %{status: 200, body: Jason.encode!(%{"data" => "mock_response"})}}
-      end
-    end)
+    Mox.stub(ClientMock, :get, &mock_http_get/3)
+    Mox.stub(ClientMock, :get_with_rate_limit, &mock_http_get_with_rate_limit/3)
 
     Mox.stub(ClientMock, :post, fn _url, _body, _opts ->
       {:ok, %{status: 200, body: Jason.encode!(%{"data" => "mock_response"})}}
     end)
 
-    # ESI and ZKB specific stubs
-    Mox.stub(ClientMock, :get_esi, fn url, _headers, _opts ->
-      # ESI mock logic (similar to get logic)
-      cond do
-        String.contains?(url, "esi.test.local") ->
-          {:ok, %{status: 200, body: Jason.encode!(%{"name" => "Test Entity"})}}
+    Mox.stub(ClientMock, :get_esi, &mock_http_get_esi/3)
+    Mox.stub(ClientMock, :get_zkb, &mock_http_get_zkb/3)
+  end
 
-        true ->
-          {:ok, %{status: 200, body: Jason.encode!(%{"data" => "mock_esi_response"})}}
-      end
-    end)
+  defp mock_http_get(url, _headers, _opts) do
+    cond do
+      String.contains?(url, "/universe/types/") ->
+        mock_universe_types_response(url)
 
-    Mox.stub(ClientMock, :get_zkb, fn url, _headers, _opts ->
-      # ZKB mock logic (similar to get_with_rate_limit logic)
-      cond do
-        String.contains?(url, "zkillboard.com/api/killID") ->
-          killmail_id = extract_killmail_id_from_url(url)
+      String.contains?(url, "/universe/characters/") ->
+        mock_universe_characters_response(url)
 
-          case killmail_id do
-            nil ->
-              {:ok, %{status: 200, body: Jason.encode!([])}}
+      String.contains?(url, "/universe/corporations/") ->
+        mock_universe_corporations_response(url)
 
-            id ->
-              {:ok, %{status: 200, body: Jason.encode!([build_test_killmail(id)])}}
-          end
+      true ->
+        {:ok, %{status: 200, body: Jason.encode!(%{"data" => "mock_response"})}}
+    end
+  end
 
-        String.contains?(url, "redisq.zkillboard.com") ->
-          {:ok, %{status: 200, body: Jason.encode!(%{package: nil})}}
+  defp mock_universe_types_response(url) do
+    type_id = url |> String.split("/") |> List.last() |> String.replace("/", "")
 
-        true ->
-          {:ok, %{status: 200, body: Jason.encode!([])}}
-      end
-    end)
+    ship_data = %{
+      "type_id" => String.to_integer(type_id),
+      "name" => "Test Ship Type #{type_id}",
+      "group_id" => 25,
+      "category_id" => 6
+    }
 
+    {:ok, %{status: 200, body: Jason.encode!(ship_data)}}
+  end
+
+  defp mock_universe_characters_response(url) do
+    char_id = url |> String.split("/") |> Enum.at(-2)
+
+    char_data = %{
+      "character_id" => String.to_integer(char_id),
+      "name" => "Test Character #{char_id}",
+      "corporation_id" => 98_765
+    }
+
+    {:ok, %{status: 200, body: Jason.encode!(char_data)}}
+  end
+
+  defp mock_universe_corporations_response(url) do
+    corp_id = url |> String.split("/") |> Enum.at(-2)
+
+    corp_data = %{
+      "corporation_id" => String.to_integer(corp_id),
+      "name" => "Test Corporation #{corp_id}",
+      "alliance_id" => 54_321
+    }
+
+    {:ok, %{status: 200, body: Jason.encode!(corp_data)}}
+  end
+
+  defp mock_http_get_with_rate_limit(url, _headers, _opts) do
+    cond do
+      String.contains?(url, "characterID") ->
+        {:ok, %{status: 200, body: Jason.encode!([])}}
+
+      String.contains?(url, "systemID") ->
+        {:ok, %{status: 200, body: Jason.encode!([])}}
+
+      String.contains?(url, "zkb.test.local") ->
+        {:ok, %{status: 200, body: Jason.encode!([])}}
+
+      true ->
+        {:ok, %{status: 200, body: Jason.encode!(%{"data" => "mock_response"})}}
+    end
+  end
+
+  defp mock_http_get_esi(url, _headers, _opts) do
+    # ESI mock logic - using if instead of cond with single condition
+    if String.contains?(url, "esi.test.local") do
+      {:ok, %{status: 200, body: Jason.encode!(%{"name" => "Test Entity"})}}
+    else
+      {:ok, %{status: 200, body: Jason.encode!(%{"data" => "mock_esi_response"})}}
+    end
+  end
+
+  defp mock_http_get_zkb(url, _headers, _opts) do
+    cond do
+      String.contains?(url, "zkillboard.com/api/killID") ->
+        mock_zkb_killmail_response(url)
+
+      String.contains?(url, "redisq.zkillboard.com") ->
+        {:ok, %{status: 200, body: Jason.encode!(%{package: nil})}}
+
+      true ->
+        {:ok, %{status: 200, body: Jason.encode!([])}}
+    end
+  end
+
+  defp mock_zkb_killmail_response(url) do
+    killmail_id = extract_killmail_id_from_url(url)
+
+    if killmail_id do
+      {:ok, %{status: 200, body: Jason.encode!([build_test_killmail(killmail_id)])}}
+    else
+      {:ok, %{status: 200, body: Jason.encode!([])}}
+    end
+  end
+
+  defp setup_esi_client_mocks do
     # ESI client mocks - simple default implementations
     Mox.stub(EsiClientMock, :get_character, fn _character_id ->
       {:ok, %{"name" => "Test Character"}}
@@ -299,6 +316,18 @@ defmodule WandererKills.TestHelpers do
       {:ok, %{"name" => "Test System"}}
     end)
 
+    Mox.stub(EsiClientMock, :get_system_batch, fn system_ids ->
+      Enum.map(system_ids, fn id ->
+        {:ok, %{"system_id" => id, "name" => "Test System #{id}"}}
+      end)
+    end)
+
+    Mox.stub(EsiClientMock, :fetch, fn _args ->
+      {:ok, %{"data" => "mock ESI response"}}
+    end)
+  end
+
+  defp setup_zkb_client_mocks do
     # ZkbClient mocks
     Mox.stub(WandererKills.Ingest.Killmails.ZkbClient.Mock, :fetch_history, fn _date ->
       {:ok, %{"history" => []}}
@@ -319,18 +348,6 @@ defmodule WandererKills.TestHelpers do
         {:ok, []}
       end
     )
-
-    Mox.stub(EsiClientMock, :get_system_batch, fn system_ids ->
-      Enum.map(system_ids, fn id ->
-        {:ok, %{"system_id" => id, "name" => "Test System #{id}"}}
-      end)
-    end)
-
-    Mox.stub(EsiClientMock, :fetch, fn _args ->
-      {:ok, %{"data" => "mock ESI response"}}
-    end)
-
-    :ok
   end
 
   @doc """
