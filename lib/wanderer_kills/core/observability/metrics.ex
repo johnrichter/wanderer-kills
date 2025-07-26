@@ -67,6 +67,7 @@ defmodule WandererKills.Core.Observability.Metrics do
   @cleanup_interval_ms :timer.minutes(1)
   @stats_summary_interval :timer.minutes(5)
   @health_check_interval :timer.minutes(1)
+  @max_metric_atoms 1000
 
   # API services we track
   @services [:zkillboard, :esi]
@@ -1305,27 +1306,59 @@ defmodule WandererKills.Core.Observability.Metrics do
 
   # Safe metric atom creation with pattern validation to prevent atom table exhaustion
   defp safe_metric_atom(string) when is_binary(string) do
-    unless valid_metric_name?(string) do
+    if valid_metric_name?(string) do
+      case :ets.lookup(@table_name, {:metric_atom, string}) do
+        [{_, atom}] -> atom
+        [] -> create_and_store_metric_atom(string)
+      end
+    else
       Logger.warning("Invalid metric name attempted", metric: string)
       :invalid_metric
-    end
-
-    case :ets.lookup(@table_name, {:metric_atom, string}) do
-      [{_, atom}] -> atom
-      [] -> create_and_store_metric_atom(string)
     end
   end
 
   defp create_and_store_metric_atom(string) do
-    atom = String.to_existing_atom(string)
-    :ets.insert(@table_name, {{:metric_atom, string}, atom})
-    atom
-  rescue
-    ArgumentError ->
-      # credo:disable-for-next-line Credo.Check.Warning.UnsafeToAtom
-      atom = String.to_atom(string)
+    # Check current size of metric atoms in the table
+    current_count = count_metric_atoms()
+
+    if current_count >= @max_metric_atoms do
+      Logger.warning("Metric atom table size limit reached",
+        current_count: current_count,
+        limit: @max_metric_atoms,
+        attempted_metric: string
+      )
+
+      :table_size_limit_reached
+    else
+      atom = String.to_existing_atom(string)
       :ets.insert(@table_name, {{:metric_atom, string}, atom})
       atom
+    end
+  rescue
+    ArgumentError ->
+      # Check size limit again before creating new atom
+      current_count = count_metric_atoms()
+
+      if current_count >= @max_metric_atoms do
+        Logger.warning("Metric atom table size limit reached",
+          current_count: current_count,
+          limit: @max_metric_atoms,
+          attempted_metric: string
+        )
+
+        :table_size_limit_reached
+      else
+        # credo:disable-for-next-line Credo.Check.Warning.UnsafeToAtom
+        atom = String.to_atom(string)
+        :ets.insert(@table_name, {{:metric_atom, string}, atom})
+        atom
+      end
+  end
+
+  # Count the number of metric atoms currently stored in the table
+  defp count_metric_atoms do
+    match_spec = [{{:metric_atom, :"$1"}, :"$2", []}]
+    :ets.select_count(@table_name, match_spec)
   end
 
   # Check if a metric name matches any of our allowed patterns

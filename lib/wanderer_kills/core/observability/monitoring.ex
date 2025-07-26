@@ -500,15 +500,59 @@ defmodule WandererKills.Core.Observability.Monitoring do
 
   @spec log_status_report(map()) :: :ok
   defp log_status_report(unified_status) do
+    system_info = format_system_status(unified_status)
+    websocket_info = format_websocket_status(unified_status)
+    processing_info = format_processing_status(unified_status)
+    storage_info = format_storage_status(unified_status)
+    api_info = format_api_status(unified_status)
+    parser_info = format_parser_status(unified_status)
+
     Logger.info("""
     [Monitoring] Status Report:
-    System - Memory: #{unified_status.system[:memory_mb]}MB, Processes: #{unified_status.system[:process_count]}
-    WebSocket - Active: #{unified_status.websocket[:active_connections]}, Total: #{unified_status.websocket[:total_connections]}
-    Processing - Queued: #{unified_status.processing[:queued]}, Processing: #{unified_status.processing[:processing]}
-    Storage - Cached: #{unified_status.storage[:cached_items]}, Total Storage: #{unified_status.storage[:total_storage_mb]}MB
-    API - Requests/min: #{unified_status.api[:requests_per_minute]}, Avg Response: #{unified_status.api[:avg_response_time]}ms
-    Parser - Stored: #{unified_status.parser_stats[:stored]}, Skipped: #{unified_status.parser_stats[:skipped]}, Failed: #{unified_status.parser_stats[:failed]}
+    #{system_info}
+    #{websocket_info}
+    #{processing_info}
+    #{storage_info}
+    #{api_info}
+    #{parser_info}
     """)
+  end
+
+  defp format_system_status(unified_status) do
+    memory = get_in(unified_status, [:system, :memory_mb]) || "N/A"
+    processes = get_in(unified_status, [:system, :process_count]) || "N/A"
+    "System - Memory: #{memory}MB, Processes: #{processes}"
+  end
+
+  defp format_websocket_status(unified_status) do
+    active = get_in(unified_status, [:websocket, :active_connections]) || 0
+    total = get_in(unified_status, [:websocket, :total_connections]) || 0
+    "WebSocket - Active: #{active}, Total: #{total}"
+  end
+
+  defp format_processing_status(unified_status) do
+    queued = get_in(unified_status, [:processing, :queued]) || 0
+    processing = get_in(unified_status, [:processing, :processing]) || 0
+    "Processing - Queued: #{queued}, Processing: #{processing}"
+  end
+
+  defp format_storage_status(unified_status) do
+    cached = get_in(unified_status, [:storage, :cached_items]) || 0
+    storage = get_in(unified_status, [:storage, :total_storage_mb]) || "N/A"
+    "Storage - Cached: #{cached}, Total Storage: #{storage}MB"
+  end
+
+  defp format_api_status(unified_status) do
+    requests_per_min = get_in(unified_status, [:api, :requests_per_minute]) || 0
+    avg_response = get_in(unified_status, [:api, :avg_response_time]) || "N/A"
+    "API - Requests/min: #{requests_per_min}, Avg Response: #{avg_response}ms"
+  end
+
+  defp format_parser_status(unified_status) do
+    stored = get_in(unified_status.parser_stats, [:stored]) || 0
+    skipped = get_in(unified_status.parser_stats, [:skipped]) || 0
+    failed = get_in(unified_status.parser_stats, [:failed]) || 0
+    "Parser - Stored: #{stored}, Skipped: #{skipped}, Failed: #{failed}"
   end
 
   # Health and metrics building functions removed - now delegated to Health module

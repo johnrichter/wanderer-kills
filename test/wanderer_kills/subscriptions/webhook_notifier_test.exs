@@ -33,7 +33,7 @@ defmodule WandererKills.Subs.WebhookNotifierTest do
   describe "notify_webhook/4" do
     test "successfully sends webhook notification", %{subscription: subscription, kills: kills} do
       WandererKills.Http.ClientMock
-      |> expect(:post, fn url, body, headers, opts ->
+      |> expect(:post, fn url, body, headers, _opts ->
         assert url == "https://example.com/webhook"
         assert body[:type] == "killmail_update"
         assert body[:system_id] == 30_000_142
@@ -110,7 +110,7 @@ defmodule WandererKills.Subs.WebhookNotifierTest do
   describe "notify_webhook_count/4" do
     test "successfully sends kill count notification", %{subscription: subscription} do
       WandererKills.Http.ClientMock
-      |> expect(:post, fn url, body, headers, opts ->
+      |> expect(:post, fn url, body, headers, _opts ->
         assert url == "https://example.com/webhook"
         assert body[:type] == "killmail_count_update"
         assert body[:system_id] == 30_000_142
