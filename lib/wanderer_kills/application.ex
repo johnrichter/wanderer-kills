@@ -80,7 +80,6 @@ defmodule WandererKills.Application do
            size: 2,
            count: 1,
            conn_opts: [timeout: 60_000],
-           pool_timeout: 5_000,
            conn_max_idle_time: 300_000
          ]
        }},
