@@ -86,15 +86,36 @@ defmodule WandererKills.Ingest.CircuitBreakerMonitor do
   end
 
   defp check_circuit_status(state) do
-    case RedisQ.get_circuit_status() do
-      {:ok, %{circuit_state: :open} = circuit_status} ->
-        handle_open_circuit(state, circuit_status)
+    # Use a shorter timeout to avoid blocking
+    try do
+      case GenServer.call(RedisQ, :get_circuit_status, 2000) do
+        {:ok, %{circuit_state: :open} = circuit_status} ->
+          handle_open_circuit(state, circuit_status)
 
-      {:ok, %{circuit_state: circuit_state}} when circuit_state in [:closed, :half_open] ->
-        handle_closed_circuit(state)
+        {:ok, %{circuit_state: circuit_state}} when circuit_state in [:closed, :half_open] ->
+          handle_closed_circuit(state)
 
-      {:error, reason} ->
-        Logger.error("[CircuitBreakerMonitor] Failed to get circuit status: #{inspect(reason)}")
+        _ ->
+          # Unknown response, just continue
+          state
+      end
+    catch
+      :exit, {:timeout, _} ->
+        Logger.warning(
+          "[CircuitBreakerMonitor] Timeout getting circuit status - RedisQ might be busy"
+        )
+
+        state
+
+      :exit, {:noproc, _} ->
+        Logger.warning("[CircuitBreakerMonitor] RedisQ process not available")
+        state
+
+      kind, reason ->
+        Logger.error(
+          "[CircuitBreakerMonitor] Failed to get circuit status: #{kind} #{inspect(reason)}"
+        )
+
         state
     end
   end

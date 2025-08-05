@@ -8,6 +8,7 @@ defmodule WandererKillsWeb.HealthController do
 
   use WandererKillsWeb, :controller
   require Logger
+  require GenServer
 
   alias WandererKills.Core.EtsOwner
   alias WandererKills.Core.Observability.Health
@@ -35,50 +36,78 @@ defmodule WandererKillsWeb.HealthController do
   def health(conn, _params) do
     case Health.check_health() do
       {:ok, health_status} ->
-        # Add circuit breaker status
-        circuit_status =
-          case RedisQ.get_circuit_status() do
-            {:ok, status} -> status
-            _ -> %{circuit_state: :unknown}
-          end
-
-        # Add connection monitor status
-        connection_status =
-          case ConnectionMonitor.get_status() do
-            status when is_map(status) -> status
-            _ -> %{status: :unknown}
-          end
-
-        # Check if circuit is open
-        circuit_healthy = circuit_status.circuit_state != :open
-        # Check if connections are healthy (no recent timeout errors)
-        connections_healthy = Map.get(connection_status, :consecutive_timeout_errors, 0) < 3
-        overall_healthy = health_status.healthy && circuit_healthy && connections_healthy
-
-        status_code = if overall_healthy, do: 200, else: 503
-
-        response =
-          health_status
-          |> Map.put(:circuit_breaker, circuit_status)
-          |> Map.put(:connection_monitor, connection_status)
-          |> Map.put(:healthy, overall_healthy)
-          |> Map.put(:timestamp, DateTime.utc_now() |> DateTime.to_iso8601())
-
-        conn
-        |> put_status(status_code)
-        |> json(response)
+        handle_health_success(conn, health_status)
 
       {:error, reason} ->
-        response = %{
-          error: "Health check failed",
-          reason: inspect(reason),
-          timestamp: DateTime.utc_now() |> DateTime.to_iso8601()
-        }
-
-        conn
-        |> put_status(503)
-        |> json(response)
+        handle_health_error(conn, reason)
     end
+  end
+
+  defp handle_health_success(conn, health_status) do
+    circuit_status = get_circuit_status()
+    connection_status = get_connection_status()
+
+    overall_healthy = calculate_overall_health(health_status, circuit_status, connection_status)
+    status_code = if overall_healthy, do: 200, else: 503
+
+    response =
+      build_health_response(health_status, circuit_status, connection_status, overall_healthy)
+
+    conn
+    |> put_status(status_code)
+    |> json(response)
+  end
+
+  defp handle_health_error(conn, reason) do
+    response = %{
+      error: "Health check failed",
+      reason: inspect(reason),
+      timestamp: DateTime.utc_now() |> DateTime.to_iso8601()
+    }
+
+    conn
+    |> put_status(503)
+    |> json(response)
+  end
+
+  defp get_circuit_status do
+    try do
+      case GenServer.call(RedisQ, :get_circuit_status, 1000) do
+        {:ok, status} -> status
+        _ -> %{circuit_state: :unknown}
+      end
+    catch
+      :exit, {:timeout, _} -> %{circuit_state: :unknown, error: "timeout"}
+      :exit, {:noproc, _} -> %{circuit_state: :unknown, error: "not_running"}
+      _, _ -> %{circuit_state: :unknown, error: "failed"}
+    end
+  end
+
+  defp get_connection_status do
+    try do
+      case GenServer.call(ConnectionMonitor, :get_status, 1000) do
+        status when is_map(status) -> status
+        _ -> %{status: :unknown}
+      end
+    catch
+      :exit, {:timeout, _} -> %{status: :unknown, error: "timeout"}
+      :exit, {:noproc, _} -> %{status: :unknown, error: "not_running"}
+      _, _ -> %{status: :unknown, error: "failed"}
+    end
+  end
+
+  defp calculate_overall_health(health_status, circuit_status, connection_status) do
+    circuit_healthy = circuit_status.circuit_state != :open
+    connections_healthy = Map.get(connection_status, :consecutive_timeout_errors, 0) < 3
+    health_status.healthy && circuit_healthy && connections_healthy
+  end
+
+  defp build_health_response(health_status, circuit_status, connection_status, overall_healthy) do
+    health_status
+    |> Map.put(:circuit_breaker, circuit_status)
+    |> Map.put(:connection_monitor, connection_status)
+    |> Map.put(:healthy, overall_healthy)
+    |> Map.put(:timestamp, DateTime.utc_now() |> DateTime.to_iso8601())
   end
 
   @doc """
