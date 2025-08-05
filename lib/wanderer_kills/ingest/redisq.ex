@@ -40,10 +40,14 @@ defmodule WandererKills.Ingest.RedisQ do
   @max_backoff_ms Application.compile_env(:wanderer_kills, [:redisq, :max_backoff_ms], 30_000)
   @backoff_factor Application.compile_env(:wanderer_kills, [:redisq, :backoff_factor], 2)
   @task_timeout_ms Application.compile_env(:wanderer_kills, [:redisq, :task_timeout_ms], 10_000)
+  
+  # Circuit breaker configuration
+  @max_consecutive_errors Application.compile_env(:wanderer_kills, [:redisq, :max_consecutive_errors], 10)
+  @circuit_reset_timeout_ms Application.compile_env(:wanderer_kills, [:redisq, :circuit_reset_timeout_ms], 300_000) # 5 minutes
 
   defmodule State do
     @moduledoc false
-    defstruct [:queue_id, :backoff_ms, :stats]
+    defstruct [:queue_id, :backoff_ms, :stats, :consecutive_errors, :circuit_state, :circuit_opened_at]
   end
 
   #
@@ -87,6 +91,14 @@ defmodule WandererKills.Ingest.RedisQ do
   @spec get_stats() :: map()
   def get_stats do
     GenServer.call(__MODULE__, :get_stats)
+  end
+
+  @doc """
+  Gets current circuit breaker status.
+  """
+  @spec get_circuit_status() :: map()
+  def get_circuit_status do
+    GenServer.call(__MODULE__, :get_circuit_status)
   end
 
   @doc """
@@ -134,7 +146,14 @@ defmodule WandererKills.Ingest.RedisQ do
       total_no_kills_count: 0
     }
 
-    state = %State{queue_id: queue_id, backoff_ms: initial_backoff, stats: stats}
+    state = %State{
+      queue_id: queue_id, 
+      backoff_ms: initial_backoff, 
+      stats: stats,
+      consecutive_errors: 0,
+      circuit_state: :closed,
+      circuit_opened_at: nil
+    }
     {:ok, state, {:continue, :start_polling}}
   end
 
@@ -149,20 +168,45 @@ defmodule WandererKills.Ingest.RedisQ do
   end
 
   @impl true
-  def handle_info(:poll_kills, %State{queue_id: qid, backoff_ms: backoff, stats: stats} = state) do
-    Logger.debug("[RedisQ] Polling RedisQ (queue ID: #{qid})")
-    result = do_poll(qid)
+  def handle_info(:poll_kills, %State{} = state) do
+    # Check circuit breaker state
+    case check_circuit_breaker(state) do
+      {:ok, state} ->
+        # Circuit is closed or half-open, proceed with polling
+        Logger.debug("[RedisQ] Polling RedisQ (queue ID: #{state.queue_id})")
+        result = do_poll(state.queue_id)
 
-    # Update statistics based on result
-    new_stats = update_stats(stats, result)
+        # Update statistics based on result
+        new_stats = update_stats(state.stats, result)
 
-    # Update ETS immediately for real-time dashboard metrics
-    update_ets_stats(new_stats)
+        # Update ETS immediately for real-time dashboard metrics
+        update_ets_stats(new_stats)
 
-    {delay_ms, new_backoff} = next_schedule(result, backoff)
-    schedule_poll(delay_ms)
+        # Update error counter and circuit state
+        {new_consecutive_errors, new_circuit_state, new_circuit_opened_at} = 
+          update_circuit_state(result, state.consecutive_errors, state.circuit_state, state.circuit_opened_at)
 
-    {:noreply, %State{state | backoff_ms: new_backoff, stats: new_stats}}
+        {delay_ms, new_backoff} = next_schedule(result, state.backoff_ms)
+        schedule_poll(delay_ms)
+
+        {:noreply, %State{
+          state | 
+          backoff_ms: new_backoff, 
+          stats: new_stats,
+          consecutive_errors: new_consecutive_errors,
+          circuit_state: new_circuit_state,
+          circuit_opened_at: new_circuit_opened_at
+        }}
+
+      {:circuit_open, state} ->
+        # Circuit is open, skip polling and schedule retry
+        Logger.warning("[RedisQ] Circuit breaker is OPEN - skipping poll")
+        
+        # Schedule a retry after circuit reset timeout
+        schedule_poll(@circuit_reset_timeout_ms)
+        
+        {:noreply, state}
+    end
   end
 
   @impl true
@@ -220,6 +264,19 @@ defmodule WandererKills.Ingest.RedisQ do
     }
 
     {:reply, {:ok, stats}, state}
+  end
+
+  @impl true
+  def handle_call(:get_circuit_status, _from, state) do
+    status = %{
+      circuit_state: state.circuit_state,
+      consecutive_errors: state.consecutive_errors,
+      max_consecutive_errors: @max_consecutive_errors,
+      circuit_opened_at: state.circuit_opened_at,
+      circuit_reset_timeout_ms: @circuit_reset_timeout_ms
+    }
+    
+    {:reply, {:ok, status}, state}
   end
 
   @impl true
@@ -515,10 +572,18 @@ defmodule WandererKills.Ingest.RedisQ do
     max_back = @max_backoff_ms
     next_back = min(old_backoff * factor, max_back)
 
-    Logger.warning("[RedisQ] Poll error: #{inspect(reason)} → retry in #{next_back}ms (backoff).")
+    Logger.warning(
+      "[RedisQ] Poll error: #{inspect(reason)} → retry in #{next_back}ms (backoff).",
+      error_type: error_type(reason),
+      backoff_ms: next_back,
+      max_backoff_ms: max_back
+    )
 
     {next_back, next_back}
   end
+  
+  defp error_type(%Error{type: type}), do: type
+  defp error_type(_), do: :unknown
 
   # Build a unique queue ID: "wanderer_kills_<16_char_string>"
   # Uses a mix of timestamp and random characters for uniqueness
@@ -569,5 +634,42 @@ defmodule WandererKills.Ingest.RedisQ do
 
     # Also broadcast kill count update (increment by 1)
     SubscriptionManager.broadcast_killmail_count_update_async(system_id, 1)
+  end
+
+  # Circuit breaker implementation
+  defp check_circuit_breaker(%State{circuit_state: :open, circuit_opened_at: opened_at} = state) do
+    # Check if enough time has passed to attempt reset
+    elapsed_ms = System.monotonic_time(:millisecond) - opened_at
+    
+    if elapsed_ms >= @circuit_reset_timeout_ms do
+      Logger.info("[RedisQ] Circuit breaker timeout expired - attempting to reset to half-open state")
+      {:ok, %State{state | circuit_state: :half_open}}
+    else
+      {:circuit_open, state}
+    end
+  end
+
+  defp check_circuit_breaker(state) do
+    {:ok, state}
+  end
+
+  defp update_circuit_state({:error, _reason}, consecutive_errors, _circuit_state, circuit_opened_at) do
+    new_consecutive_errors = consecutive_errors + 1
+    
+    if new_consecutive_errors >= @max_consecutive_errors do
+      Logger.error("[RedisQ] Circuit breaker opening after #{new_consecutive_errors} consecutive errors")
+      {new_consecutive_errors, :open, System.monotonic_time(:millisecond)}
+    else
+      {new_consecutive_errors, :closed, circuit_opened_at}
+    end
+  end
+
+  defp update_circuit_state({:ok, _}, _consecutive_errors, circuit_state, _circuit_opened_at) do
+    # Success - reset error counter
+    if circuit_state == :half_open do
+      Logger.info("[RedisQ] Circuit breaker reset to closed state after successful request")
+    end
+    
+    {0, :closed, nil}
   end
 end

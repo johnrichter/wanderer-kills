@@ -169,7 +169,10 @@ defmodule WandererKills.Application do
 
   defp maybe_redisq(children) do
     if Config.start_redisq?() do
-      children ++ [WandererKills.Ingest.RedisQ]
+      children ++ [
+        WandererKills.Ingest.RedisQ,
+        WandererKills.Ingest.CircuitBreakerMonitor
+      ]
     else
       children
     end

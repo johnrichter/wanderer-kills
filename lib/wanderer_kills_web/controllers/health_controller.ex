@@ -14,6 +14,7 @@ defmodule WandererKillsWeb.HealthController do
   alias WandererKills.Core.Observability.Metrics
   alias WandererKills.Core.Observability.Monitoring
   alias WandererKills.Dashboard
+  alias WandererKills.Ingest.RedisQ
   alias WandererKills.Utils
 
   @doc """
@@ -33,8 +34,23 @@ defmodule WandererKillsWeb.HealthController do
   def health(conn, _params) do
     case Health.check_health() do
       {:ok, health_status} ->
-        status_code = if health_status.healthy, do: 200, else: 503
-        response = Map.put(health_status, :timestamp, DateTime.utc_now() |> DateTime.to_iso8601())
+        # Add circuit breaker status
+        circuit_status = 
+          case RedisQ.get_circuit_status() do
+            {:ok, status} -> status
+            _ -> %{circuit_state: :unknown}
+          end
+        
+        # Check if circuit is open
+        circuit_healthy = circuit_status.circuit_state != :open
+        overall_healthy = health_status.healthy && circuit_healthy
+        
+        status_code = if overall_healthy, do: 200, else: 503
+        response = 
+          health_status
+          |> Map.put(:circuit_breaker, circuit_status)
+          |> Map.put(:healthy, overall_healthy)
+          |> Map.put(:timestamp, DateTime.utc_now() |> DateTime.to_iso8601())
 
         conn
         |> put_status(status_code)
