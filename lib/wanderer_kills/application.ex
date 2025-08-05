@@ -77,14 +77,17 @@ defmodule WandererKills.Application do
        pools: %{
          :default => [size: 10, count: 2],
          "https://zkillredisq.stream" => [
-           size: 5,
+           size: 2,
            count: 1,
-           conn_opts: [timeout: 30_000]
+           conn_opts: [timeout: 60_000],
+           pool_timeout: 5_000,
+           conn_max_idle_time: 300_000
          ]
        }},
       WandererKills.Core.EtsOwner,
       Task.Supervisor.child_spec(name: WandererKills.TaskSupervisor),
       {Phoenix.PubSub, name: WandererKills.PubSub},
+      WandererKills.Http.ConnectionMonitor,
       WandererKills.Subs.SimpleSubscriptionManager,
       WandererKills.Ingest.HistoricalFetcher,
       WandererKills.Core.Storage.CleanupWorker,
@@ -169,10 +172,11 @@ defmodule WandererKills.Application do
 
   defp maybe_redisq(children) do
     if Config.start_redisq?() do
-      children ++ [
-        WandererKills.Ingest.RedisQ,
-        WandererKills.Ingest.CircuitBreakerMonitor
-      ]
+      children ++
+        [
+          WandererKills.Ingest.RedisQ,
+          WandererKills.Ingest.CircuitBreakerMonitor
+        ]
     else
       children
     end

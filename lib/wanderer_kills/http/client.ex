@@ -14,6 +14,7 @@ defmodule WandererKills.Http.Client do
   require Logger
 
   alias WandererKills.Core.Support.Error
+  alias WandererKills.Http.ConnectionMonitor
   alias WandererKills.Ingest.SmartRateLimiter
 
   # Configuration
@@ -23,6 +24,13 @@ defmodule WandererKills.Http.Client do
   # ESI specific timeouts
   @esi_timeout_ms Application.compile_env(:wanderer_kills, [:esi, :request_timeout_ms], 30_000)
   @zkb_timeout_ms Application.compile_env(:wanderer_kills, [:zkb, :request_timeout_ms], 15_000)
+
+  # RedisQ long-polling requires longer timeout
+  @redisq_timeout_ms Application.compile_env(
+                       :wanderer_kills,
+                       [:redisq, :request_timeout_ms],
+                       45_000
+                     )
 
   @type url :: String.t()
   @type headers :: [{String.t(), String.t()}]
@@ -93,6 +101,16 @@ defmodule WandererKills.Http.Client do
     get_with_rate_limit(url, headers, options)
   end
 
+  @doc """
+  GET request specifically for RedisQ long-polling endpoints.
+  Includes longer timeout and connection handling for long-polling.
+  """
+  @spec get_redisq(url, headers, options) :: response
+  def get_redisq(url, headers \\ [], options \\ []) do
+    options = Keyword.put_new(options, :timeout, @redisq_timeout_ms)
+    do_get(url, headers, options)
+  end
+
   # ============================================================================
   # Private Implementation
   # ============================================================================
@@ -124,6 +142,8 @@ defmodule WandererKills.Http.Client do
           handle_response(status, parsed_body, resp_headers)
 
         {:error, %{reason: :timeout}} ->
+          # Report timeout to connection monitor
+          ConnectionMonitor.report_timeout(url)
           {:error, Error.http_error(:timeout, "Request to #{url} timed out", true)}
 
         {:error, %{reason: :econnrefused}} ->
@@ -136,6 +156,12 @@ defmodule WandererKills.Http.Client do
 
     # Emit telemetry
     emit_telemetry(url, start_time, result)
+
+    # Report to connection monitor
+    case result do
+      {:ok, _} -> ConnectionMonitor.report_success(url)
+      _ -> :ok
+    end
 
     result
   end
@@ -182,6 +208,12 @@ defmodule WandererKills.Http.Client do
 
     # Emit telemetry
     emit_telemetry(url, start_time, result)
+
+    # Report to connection monitor
+    case result do
+      {:ok, _} -> ConnectionMonitor.report_success(url)
+      _ -> :ok
+    end
 
     result
   end

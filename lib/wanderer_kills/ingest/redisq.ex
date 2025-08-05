@@ -40,14 +40,30 @@ defmodule WandererKills.Ingest.RedisQ do
   @max_backoff_ms Application.compile_env(:wanderer_kills, [:redisq, :max_backoff_ms], 30_000)
   @backoff_factor Application.compile_env(:wanderer_kills, [:redisq, :backoff_factor], 2)
   @task_timeout_ms Application.compile_env(:wanderer_kills, [:redisq, :task_timeout_ms], 10_000)
-  
+
   # Circuit breaker configuration
-  @max_consecutive_errors Application.compile_env(:wanderer_kills, [:redisq, :max_consecutive_errors], 10)
-  @circuit_reset_timeout_ms Application.compile_env(:wanderer_kills, [:redisq, :circuit_reset_timeout_ms], 300_000) # 5 minutes
+  @max_consecutive_errors Application.compile_env(
+                            :wanderer_kills,
+                            [:redisq, :max_consecutive_errors],
+                            10
+                          )
+  # 5 minutes
+  @circuit_reset_timeout_ms Application.compile_env(
+                              :wanderer_kills,
+                              [:redisq, :circuit_reset_timeout_ms],
+                              300_000
+                            )
 
   defmodule State do
     @moduledoc false
-    defstruct [:queue_id, :backoff_ms, :stats, :consecutive_errors, :circuit_state, :circuit_opened_at]
+    defstruct [
+      :queue_id,
+      :backoff_ms,
+      :stats,
+      :consecutive_errors,
+      :circuit_state,
+      :circuit_opened_at
+    ]
   end
 
   #
@@ -108,7 +124,7 @@ defmodule WandererKills.Ingest.RedisQ do
   def start_listening do
     url = "#{base_url()}?queueID=wanderer-kills"
 
-    case HttpClient.get(url) do
+    case HttpClient.get_redisq(url) do
       {:ok, %{body: body}} ->
         handle_response(body)
 
@@ -147,13 +163,14 @@ defmodule WandererKills.Ingest.RedisQ do
     }
 
     state = %State{
-      queue_id: queue_id, 
-      backoff_ms: initial_backoff, 
+      queue_id: queue_id,
+      backoff_ms: initial_backoff,
       stats: stats,
       consecutive_errors: 0,
       circuit_state: :closed,
       circuit_opened_at: nil
     }
+
     {:ok, state, {:continue, :start_polling}}
   end
 
@@ -183,28 +200,34 @@ defmodule WandererKills.Ingest.RedisQ do
         update_ets_stats(new_stats)
 
         # Update error counter and circuit state
-        {new_consecutive_errors, new_circuit_state, new_circuit_opened_at} = 
-          update_circuit_state(result, state.consecutive_errors, state.circuit_state, state.circuit_opened_at)
+        {new_consecutive_errors, new_circuit_state, new_circuit_opened_at} =
+          update_circuit_state(
+            result,
+            state.consecutive_errors,
+            state.circuit_state,
+            state.circuit_opened_at
+          )
 
         {delay_ms, new_backoff} = next_schedule(result, state.backoff_ms)
         schedule_poll(delay_ms)
 
-        {:noreply, %State{
-          state | 
-          backoff_ms: new_backoff, 
-          stats: new_stats,
-          consecutive_errors: new_consecutive_errors,
-          circuit_state: new_circuit_state,
-          circuit_opened_at: new_circuit_opened_at
-        }}
+        {:noreply,
+         %State{
+           state
+           | backoff_ms: new_backoff,
+             stats: new_stats,
+             consecutive_errors: new_consecutive_errors,
+             circuit_state: new_circuit_state,
+             circuit_opened_at: new_circuit_opened_at
+         }}
 
       {:circuit_open, state} ->
         # Circuit is open, skip polling and schedule retry
         Logger.warning("[RedisQ] Circuit breaker is OPEN - skipping poll")
-        
+
         # Schedule a retry after circuit reset timeout
         schedule_poll(@circuit_reset_timeout_ms)
-        
+
         {:noreply, state}
     end
   end
@@ -275,7 +298,7 @@ defmodule WandererKills.Ingest.RedisQ do
       circuit_opened_at: state.circuit_opened_at,
       circuit_reset_timeout_ms: @circuit_reset_timeout_ms
     }
-    
+
     {:reply, {:ok, status}, state}
   end
 
@@ -386,7 +409,7 @@ defmodule WandererKills.Ingest.RedisQ do
     start_time = System.monotonic_time(:millisecond)
 
     Logger.debug("[RedisQ] Making HTTP request...")
-    result = HttpClient.get(url, headers)
+    result = HttpClient.get_redisq(url, headers)
     elapsed_ms = System.monotonic_time(:millisecond) - start_time
 
     Logger.debug("[RedisQ] HTTP request completed in #{elapsed_ms}ms")
@@ -581,7 +604,7 @@ defmodule WandererKills.Ingest.RedisQ do
 
     {next_back, next_back}
   end
-  
+
   defp error_type(%Error{type: type}), do: type
   defp error_type(_), do: :unknown
 
@@ -640,9 +663,12 @@ defmodule WandererKills.Ingest.RedisQ do
   defp check_circuit_breaker(%State{circuit_state: :open, circuit_opened_at: opened_at} = state) do
     # Check if enough time has passed to attempt reset
     elapsed_ms = System.monotonic_time(:millisecond) - opened_at
-    
+
     if elapsed_ms >= @circuit_reset_timeout_ms do
-      Logger.info("[RedisQ] Circuit breaker timeout expired - attempting to reset to half-open state")
+      Logger.info(
+        "[RedisQ] Circuit breaker timeout expired - attempting to reset to half-open state"
+      )
+
       {:ok, %State{state | circuit_state: :half_open}}
     else
       {:circuit_open, state}
@@ -653,11 +679,19 @@ defmodule WandererKills.Ingest.RedisQ do
     {:ok, state}
   end
 
-  defp update_circuit_state({:error, _reason}, consecutive_errors, _circuit_state, circuit_opened_at) do
+  defp update_circuit_state(
+         {:error, _reason},
+         consecutive_errors,
+         _circuit_state,
+         circuit_opened_at
+       ) do
     new_consecutive_errors = consecutive_errors + 1
-    
+
     if new_consecutive_errors >= @max_consecutive_errors do
-      Logger.error("[RedisQ] Circuit breaker opening after #{new_consecutive_errors} consecutive errors")
+      Logger.error(
+        "[RedisQ] Circuit breaker opening after #{new_consecutive_errors} consecutive errors"
+      )
+
       {new_consecutive_errors, :open, System.monotonic_time(:millisecond)}
     else
       {new_consecutive_errors, :closed, circuit_opened_at}
@@ -669,7 +703,7 @@ defmodule WandererKills.Ingest.RedisQ do
     if circuit_state == :half_open do
       Logger.info("[RedisQ] Circuit breaker reset to closed state after successful request")
     end
-    
+
     {0, :closed, nil}
   end
 end
