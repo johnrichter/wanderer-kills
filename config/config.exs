@@ -78,6 +78,14 @@ config :wanderer_kills,
     ]
   ],
 
+  # Circuit breaker monitor configuration
+  circuit_breaker_monitor: [
+    # Check every minute
+    check_interval_ms: 60_000,
+    # Alert after 10 minutes
+    alert_threshold_ms: 600_000
+  ],
+
   # Parser configuration
   parser: [
     cutoff_seconds: 3_600,

@@ -112,9 +112,41 @@ defmodule WandererKills.Ingest.RedisQ do
   @doc """
   Gets current circuit breaker status.
   """
-  @spec get_circuit_status() :: map()
+  @spec get_circuit_status() :: {:ok, map()}
   def get_circuit_status do
-    GenServer.call(__MODULE__, :get_circuit_status)
+    get_circuit_status(5000)
+  end
+
+  @doc """
+  Gets current circuit breaker status with custom timeout.
+  """
+  @spec get_circuit_status(timeout()) :: {:ok, map()}
+  def get_circuit_status(timeout) do
+    GenServer.call(__MODULE__, :get_circuit_status, timeout)
+  end
+
+  @doc """
+  Gets circuit breaker status from ETS without blocking.
+  Returns cached status or default if not available.
+  """
+  @spec get_circuit_status_cached() :: {:ok, map()}
+  def get_circuit_status_cached do
+    case :ets.lookup(EtsOwner.wanderer_kills_stats_table(), :redisq_circuit_status) do
+      [{:redisq_circuit_status, status}] ->
+        {:ok, status}
+
+      _ ->
+        # Return default status if not in ETS
+        {:ok,
+         %{
+           circuit_state: :unknown,
+           consecutive_errors: 0,
+           max_consecutive_errors: @max_consecutive_errors,
+           circuit_opened_at: nil,
+           circuit_reset_timeout_ms: @circuit_reset_timeout_ms,
+           cached: true
+         }}
+    end
   end
 
   @doc """
@@ -150,6 +182,7 @@ defmodule WandererKills.Ingest.RedisQ do
       legacy_kills: 0,
       errors: 0,
       no_kills_count: 0,
+      circuit_open_skips: 0,
       last_reset: DateTime.utc_now(),
       last_kill_received_at: nil,
       systems_active: MapSet.new(),
@@ -159,7 +192,8 @@ defmodule WandererKills.Ingest.RedisQ do
       total_kills_skipped: 0,
       total_legacy_kills: 0,
       total_errors: 0,
-      total_no_kills_count: 0
+      total_no_kills_count: 0,
+      total_circuit_open_skips: 0
     }
 
     state = %State{
@@ -177,6 +211,14 @@ defmodule WandererKills.Ingest.RedisQ do
   @impl true
   def handle_continue(:start_polling, state) do
     Logger.info("[RedisQ] Starting polling with queue ID: #{state.queue_id}")
+
+    # Initialize circuit status in ETS
+    update_circuit_status_ets(
+      state.circuit_state,
+      state.consecutive_errors,
+      state.circuit_opened_at
+    )
+
     # Schedule the very first poll after the idle interval
     schedule_poll(@idle_interval_ms)
     # Schedule the first summary log
@@ -211,6 +253,13 @@ defmodule WandererKills.Ingest.RedisQ do
         {delay_ms, new_backoff} = next_schedule(result, state.backoff_ms)
         schedule_poll(delay_ms)
 
+        # Update circuit breaker status in ETS for non-blocking access
+        update_circuit_status_ets(
+          new_circuit_state,
+          new_consecutive_errors,
+          new_circuit_opened_at
+        )
+
         {:noreply,
          %State{
            state
@@ -225,10 +274,27 @@ defmodule WandererKills.Ingest.RedisQ do
         # Circuit is open, skip polling and schedule retry
         Logger.warning("[RedisQ] Circuit breaker is OPEN - skipping poll")
 
+        # Update stats to track circuit open skips
+        new_stats = %{
+          state.stats
+          | circuit_open_skips: state.stats.circuit_open_skips + 1,
+            total_circuit_open_skips: state.stats.total_circuit_open_skips + 1
+        }
+
+        # Update ETS immediately for real-time dashboard metrics
+        update_ets_stats(new_stats)
+
+        # Update circuit breaker status in ETS
+        update_circuit_status_ets(
+          state.circuit_state,
+          state.consecutive_errors,
+          state.circuit_opened_at
+        )
+
         # Schedule a retry after circuit reset timeout
         schedule_poll(@circuit_reset_timeout_ms)
 
-        {:noreply, state}
+        {:noreply, %State{state | stats: new_stats}}
     end
   end
 
@@ -373,6 +439,22 @@ defmodule WandererKills.Ingest.RedisQ do
   defp update_ets_stats(stats) do
     if :ets.info(EtsOwner.wanderer_kills_stats_table()) != :undefined do
       :ets.insert(EtsOwner.wanderer_kills_stats_table(), {:redisq_stats, stats})
+    end
+  end
+
+  # Update circuit breaker status in ETS for non-blocking access
+  defp update_circuit_status_ets(circuit_state, consecutive_errors, circuit_opened_at) do
+    if :ets.info(EtsOwner.wanderer_kills_stats_table()) != :undefined do
+      status = %{
+        circuit_state: circuit_state,
+        consecutive_errors: consecutive_errors,
+        max_consecutive_errors: @max_consecutive_errors,
+        circuit_opened_at: circuit_opened_at,
+        circuit_reset_timeout_ms: @circuit_reset_timeout_ms,
+        last_updated: System.system_time(:millisecond)
+      }
+
+      :ets.insert(EtsOwner.wanderer_kills_stats_table(), {:redisq_circuit_status, status})
     end
   end
 
@@ -682,17 +764,25 @@ defmodule WandererKills.Ingest.RedisQ do
   defp update_circuit_state(
          {:error, _reason},
          consecutive_errors,
-         _circuit_state,
+         circuit_state,
          circuit_opened_at
        ) do
     new_consecutive_errors = consecutive_errors + 1
 
     if new_consecutive_errors >= @max_consecutive_errors do
-      Logger.error(
-        "[RedisQ] Circuit breaker opening after #{new_consecutive_errors} consecutive errors"
-      )
+      case circuit_state do
+        :open ->
+          # Circuit already open, keep existing timestamp
+          {new_consecutive_errors, :open, circuit_opened_at}
 
-      {new_consecutive_errors, :open, System.monotonic_time(:millisecond)}
+        _ ->
+          # Transitioning to open state, set new timestamp
+          Logger.error(
+            "[RedisQ] Circuit breaker opening after #{new_consecutive_errors} consecutive errors"
+          )
+
+          {new_consecutive_errors, :open, System.monotonic_time(:millisecond)}
+      end
     else
       {new_consecutive_errors, :closed, circuit_opened_at}
     end

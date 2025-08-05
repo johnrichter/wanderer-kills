@@ -71,10 +71,8 @@ defmodule WandererKillsWeb.HealthController do
 
   defp get_circuit_status do
     try do
-      case RedisQ.get_circuit_status() do
-        {:ok, status} -> status
-        _ -> %{circuit_state: :unknown}
-      end
+      {:ok, status} = RedisQ.get_circuit_status(1000)
+      status
     catch
       :exit, {:timeout, _} -> %{circuit_state: :unknown, error: "timeout"}
       :exit, {:noproc, _} -> %{circuit_state: :unknown, error: "not_running"}
