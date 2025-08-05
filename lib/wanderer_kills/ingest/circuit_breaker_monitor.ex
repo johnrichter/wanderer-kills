@@ -88,7 +88,7 @@ defmodule WandererKills.Ingest.CircuitBreakerMonitor do
   defp check_circuit_status(state) do
     # Use a shorter timeout to avoid blocking
     try do
-      case GenServer.call(RedisQ, :get_circuit_status, 2000) do
+      case RedisQ.get_circuit_status() do
         {:ok, %{circuit_state: :open} = circuit_status} ->
           handle_open_circuit(state, circuit_status)
 

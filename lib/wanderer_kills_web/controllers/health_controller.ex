@@ -8,7 +8,6 @@ defmodule WandererKillsWeb.HealthController do
 
   use WandererKillsWeb, :controller
   require Logger
-  require GenServer
 
   alias WandererKills.Core.EtsOwner
   alias WandererKills.Core.Observability.Health
@@ -72,7 +71,7 @@ defmodule WandererKillsWeb.HealthController do
 
   defp get_circuit_status do
     try do
-      case GenServer.call(RedisQ, :get_circuit_status, 1000) do
+      case RedisQ.get_circuit_status() do
         {:ok, status} -> status
         _ -> %{circuit_state: :unknown}
       end
@@ -85,7 +84,7 @@ defmodule WandererKillsWeb.HealthController do
 
   defp get_connection_status do
     try do
-      case GenServer.call(ConnectionMonitor, :get_status, 1000) do
+      case ConnectionMonitor.get_status() do
         status when is_map(status) -> status
         _ -> %{status: :unknown}
       end
