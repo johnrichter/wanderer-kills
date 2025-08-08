@@ -9,11 +9,6 @@ defmodule WandererKills.Ingest.CircuitBreakerMonitor do
 
   alias WandererKills.Ingest.RedisQ
 
-  # Check every minute
-  @check_interval_ms 60_000
-  # Alert after 10 minutes
-  @alert_threshold_ms 600_000
-
   defmodule State do
     @moduledoc false
     defstruct [
@@ -69,9 +64,30 @@ defmodule WandererKills.Ingest.CircuitBreakerMonitor do
 
   @impl true
   def handle_call(:get_status, _from, state) do
+    now = System.monotonic_time(:millisecond)
+
+    # Calculate human-readable durations
+    circuit_open_duration =
+      if state.circuit_opened_at do
+        duration_ms = now - state.circuit_opened_at
+        format_duration(duration_ms)
+      else
+        nil
+      end
+
+    time_since_last_alert =
+      if state.last_alert_sent_at do
+        duration_ms = now - state.last_alert_sent_at
+        format_duration(duration_ms)
+      else
+        nil
+      end
+
     status = %{
       circuit_opened_at: state.circuit_opened_at,
+      circuit_open_duration: circuit_open_duration,
       last_alert_sent_at: state.last_alert_sent_at,
+      time_since_last_alert: time_since_last_alert,
       consecutive_open_checks: state.consecutive_open_checks,
       monitoring: true
     }
@@ -82,7 +98,8 @@ defmodule WandererKills.Ingest.CircuitBreakerMonitor do
   # Private functions
 
   defp schedule_check do
-    Process.send_after(self(), :check_circuit, @check_interval_ms)
+    interval = get_config(:check_interval_ms, 60_000)
+    Process.send_after(self(), :check_circuit, interval)
   end
 
   defp check_circuit_status(state) do
@@ -153,9 +170,11 @@ defmodule WandererKills.Ingest.CircuitBreakerMonitor do
   defp should_send_alert?(state, open_duration_ms) do
     # Send alert if circuit has been open longer than threshold
     # and we haven't sent an alert recently
-    open_duration_ms >= @alert_threshold_ms and
+    threshold = get_config(:alert_threshold_ms, 600_000)
+
+    open_duration_ms >= threshold and
       (state.last_alert_sent_at == nil or
-         System.monotonic_time(:millisecond) - state.last_alert_sent_at >= @alert_threshold_ms)
+         System.monotonic_time(:millisecond) - state.last_alert_sent_at >= threshold)
   end
 
   defp send_alert(state, open_duration_ms) do
@@ -179,5 +198,27 @@ defmodule WandererKills.Ingest.CircuitBreakerMonitor do
       %{duration_ms: open_duration_ms},
       %{consecutive_checks: state.consecutive_open_checks}
     )
+  end
+
+  defp get_config(key, default) do
+    Application.get_env(:wanderer_kills, :circuit_breaker_monitor, [])
+    |> Keyword.get(key, default)
+  end
+
+  defp format_duration(ms) do
+    seconds = div(ms, 1000)
+    minutes = div(seconds, 60)
+    hours = div(minutes, 60)
+
+    cond do
+      hours > 0 ->
+        "#{hours}h #{rem(minutes, 60)}m"
+
+      minutes > 0 ->
+        "#{minutes}m #{rem(seconds, 60)}s"
+
+      true ->
+        "#{seconds}s"
+    end
   end
 end

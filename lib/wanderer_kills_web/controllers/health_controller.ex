@@ -1,4 +1,5 @@
 defmodule WandererKillsWeb.HealthController do
+  @connection_error_threshold 3
   @moduledoc """
   Health check and monitoring endpoints.
 
@@ -74,9 +75,19 @@ defmodule WandererKillsWeb.HealthController do
       {:ok, status} = RedisQ.get_circuit_status(1000)
       status
     catch
-      :exit, {:timeout, _} -> %{circuit_state: :unknown, error: "timeout"}
-      :exit, {:noproc, _} -> %{circuit_state: :unknown, error: "not_running"}
-      _, _ -> %{circuit_state: :unknown, error: "failed"}
+      :exit, {:timeout, _} ->
+        %{circuit_state: :unknown, error: "timeout"}
+
+      :exit, {:noproc, _} ->
+        %{circuit_state: :unknown, error: "not_running"}
+
+      kind, reason ->
+        Logger.error("[HealthController] Failed to get circuit status",
+          kind: kind,
+          reason: inspect(reason)
+        )
+
+        %{circuit_state: :unknown, error: "failed"}
     end
   end
 
@@ -87,15 +98,28 @@ defmodule WandererKillsWeb.HealthController do
         _ -> %{status: :unknown}
       end
     catch
-      :exit, {:timeout, _} -> %{status: :unknown, error: "timeout"}
-      :exit, {:noproc, _} -> %{status: :unknown, error: "not_running"}
-      _, _ -> %{status: :unknown, error: "failed"}
+      :exit, {:timeout, _} ->
+        %{status: :unknown, error: "timeout"}
+
+      :exit, {:noproc, _} ->
+        %{status: :unknown, error: "not_running"}
+
+      kind, reason ->
+        Logger.error("[HealthController] Failed to get connection status",
+          kind: kind,
+          reason: inspect(reason)
+        )
+
+        %{status: :unknown, error: "failed"}
     end
   end
 
   defp calculate_overall_health(health_status, circuit_status, connection_status) do
     circuit_healthy = circuit_status.circuit_state != :open
-    connections_healthy = Map.get(connection_status, :consecutive_timeout_errors, 0) < 3
+
+    connections_healthy =
+      Map.get(connection_status, :consecutive_timeout_errors, 0) < @connection_error_threshold
+
     health_status.healthy && circuit_healthy && connections_healthy
   end
 

@@ -72,6 +72,7 @@ config :wanderer_kills,
     max_backoff_ms: 30_000,
     backoff_factor: 2,
     task_timeout_ms: 10_000,
+    request_timeout_ms: 45_000,
     retry: [
       max_retries: 5,
       base_delay: 500

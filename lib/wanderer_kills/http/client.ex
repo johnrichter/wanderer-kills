@@ -147,6 +147,8 @@ defmodule WandererKills.Http.Client do
           {:error, Error.http_error(:timeout, "Request to #{url} timed out", true)}
 
         {:error, %{reason: :econnrefused}} ->
+          # Report connection failure to connection monitor
+          ConnectionMonitor.report_timeout(url)
           {:error, Error.http_error(:connection_failed, "Connection refused for #{url}", true)}
 
         {:error, %Mint.TransportError{reason: :closed}} ->

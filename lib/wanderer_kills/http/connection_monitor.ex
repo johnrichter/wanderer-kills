@@ -1,4 +1,5 @@
 defmodule WandererKills.Http.ConnectionMonitor do
+  @stale_connection_threshold_seconds 300
   @moduledoc """
   Monitors HTTP connection pool health and can trigger connection recycling
   when issues are detected.
@@ -131,8 +132,7 @@ defmodule WandererKills.Http.ConnectionMonitor do
     current_time = System.system_time(:second)
     time_since_success = current_time - state.last_successful_request
 
-    # 5 minutes
-    if time_since_success > 300 do
+    if time_since_success > @stale_connection_threshold_seconds do
       Logger.warning(
         "[ConnectionMonitor] No successful requests in #{time_since_success} seconds",
         action: "monitoring"
