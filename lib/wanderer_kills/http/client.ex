@@ -149,6 +149,20 @@ defmodule WandererKills.Http.Client do
         {:error, %{reason: :econnrefused}} ->
           {:error, Error.http_error(:connection_failed, "Connection refused for #{url}", true)}
 
+        {:error, %Mint.TransportError{reason: :closed}} ->
+          Logger.warning("[HTTP] Connection closed - will retry")
+          {:error, Error.http_error(:connection_closed, "Connection closed", true)}
+
+        {:error, %Mint.TransportError{} = transport_error} ->
+          Logger.warning("[HTTP] Transport error: #{inspect(transport_error)}")
+
+          {:error,
+           Error.http_error(
+             :transport_error,
+             "Transport error: #{inspect(transport_error)}",
+             true
+           )}
+
         {:error, reason} ->
           Logger.error("[HTTP] Request failed: #{inspect(reason)}")
           {:error, Error.http_error(:request_failed, "Request failed: #{inspect(reason)}", false)}

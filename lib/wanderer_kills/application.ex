@@ -80,7 +80,7 @@ defmodule WandererKills.Application do
            size: 2,
            count: 1,
            conn_opts: [timeout: 60_000],
-           conn_max_idle_time: 300_000
+           conn_max_idle_time: :infinity
          ]
        }},
       WandererKills.Core.EtsOwner,
