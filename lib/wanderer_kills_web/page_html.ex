@@ -19,7 +19,7 @@ defmodule WandererKillsWeb.PageHTML do
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <title>WandererKills - Real-time EVE Online Killmail Service</title>
-      <link rel="stylesheet" href="/css/dashboard.css" />
+      <link rel="stylesheet" href="./css/dashboard.css" />
     </head>
     <body>
       <div class="container">
@@ -365,12 +365,12 @@ defmodule WandererKillsWeb.PageHTML do
     <div class="endpoints-section">
       <h2>API Endpoints</h2>
       <div class="endpoint-grid">
-        <a href="/health" class="endpoint-link" data-tooltip="Health Check">❤️</a>
-        <a href="/status" class="endpoint-link" data-tooltip="Service Status">📊</a>
-        <a href="/metrics" class="endpoint-link" data-tooltip="Metrics">📈</a>
-        <a href="/websocket" class="endpoint-link" data-tooltip="WebSocket Info">🔌</a>
-        <a href="/api/openapi" class="endpoint-link" data-tooltip="OpenAPI Spec">📚</a>
-        <a href="/api/v1/kills/stream" class="endpoint-link" data-tooltip="SSE Stream">📡</a>
+        <a href="./health" class="endpoint-link" data-tooltip="Health Check">❤️</a>
+        <a href="./status" class="endpoint-link" data-tooltip="Service Status">📊</a>
+        <a href="./metrics" class="endpoint-link" data-tooltip="Metrics">📈</a>
+        <a href="./websocket" class="endpoint-link" data-tooltip="WebSocket Info">🔌</a>
+        <a href="./api/openapi" class="endpoint-link" data-tooltip="OpenAPI Spec">📚</a>
+        <a href="./api/v1/kills/stream" class="endpoint-link" data-tooltip="SSE Stream">📡</a>
       </div>
     </div>
     """
@@ -382,7 +382,7 @@ defmodule WandererKillsWeb.PageHTML do
       <p>
         WandererKills #{version} •
         <a href="https://github.com/wanderer-industries/wanderer-kills" target="_blank">GitHub</a> •
-        <a href="/api/openapi">API Documentation</a>
+        <a href="./api/openapi">API Documentation</a>
       </p>
     </footer>
     """
